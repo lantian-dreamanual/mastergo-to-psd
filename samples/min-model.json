@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "source": "mastergo",
+  "exportedAt": "2026-12-04T14:30:00+08:00",
+  "page": {
+    "name": "阶段0最小模型",
+    "width": 480,
+    "height": 240
+  },
+  "nodes": [
+    {
+      "id": "1:2",
+      "name": "标题文本",
+      "type": "TEXT",
+      "visible": true,
+      "absoluteBoundingBox": { "x": 40, "y": 40, "width": 260, "height": 60 },
+      "absoluteRenderBounds": { "x": 40, "y": 40, "width": 260, "height": 60 },
+      "rotation": 0,
+      "opacity": 1,
+      "blendMode": "NORMAL",
+      "isMask": false,
+      "text": {
+        "characters": "第一行文字\n第二行文字",
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP",
+        "textAutoResize": "NONE",
+        "segments": [
+          {
+            "start": 0,
+            "end": 11,
+            "fontName": { "family": "Source Han Sans CN", "style": "Regular" },
+            "fontSize": 20,
+            "fontWeight": 400,
+            "lineHeight": { "unit": "PERCENT", "value": 150 },
+            "lineHeightByPx": 30,
+            "letterSpacing": { "value": 0, "unit": "PIXELS" },
+            "fills": [
+              {
+                "type": "SOLID",
+                "color": { "r": 0.12, "g": 0.12, "b": 0.12, "a": 1 }
+              }
+            ]
+          }
+        ]
+      },
+      "fills": [],
+      "strokes": [],
+      "strokeWeight": 0,
+      "imageDataUri": null
+    },
+    {
+      "id": "1:3",
+      "name": "参照矩形",
+      "type": "RECTANGLE",
+      "visible": true,
+      "absoluteBoundingBox": { "x": 40, "y": 120, "width": 260, "height": 40 },
+      "absoluteRenderBounds": { "x": 40, "y": 120, "width": 260, "height": 40 },
+      "rotation": 0,
+      "opacity": 1,
+      "blendMode": "NORMAL",
+      "isMask": false,
+      "fills": [
+        {
+          "type": "SOLID",
+          "color": { "r": 0.93, "g": 0.31, "b": 0.28, "a": 1 }
+        }
+      ],
+      "strokes": [],
+      "strokeWeight": 0,
+      "imageDataUri": null
+    }
+  ],
+  "baselinePngDataUri": null
+}

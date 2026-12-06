@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font: 13px/1.6 -apple-system, "PingFang SC", sans-serif; color: #e8e8e8; margin: 16px; }
+    h3 { margin: 0 0 8px; font-size: 15px; }
+    h4 { margin: 12px 0 6px; font-size: 13px; color: #d0d0d0; }
+    p { margin: 0 0 12px; color: #b0b0b0; }
+    label { display: block; margin: 6px 0; }
+    button { margin-top: 12px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+    pre { white-space: pre-wrap; color: #b0b0b0; font-size: 12px; }
+    .warn { color: #f0c060; }
+    .err { color: #ff9090; }
+    .ok { color: #80d0a0; }
+    ol.steps { margin: 0 0 12px; padding-left: 20px; color: #b0b0b0; }
+    ol.steps li { margin: 4px 0; }
+    a { color: #7ab8ff; }
+    code { background: #333; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
+    .tabs { margin-bottom: 10px; }
+    .tabs button { margin: 0 8px 0 0; padding: 4px 12px; }
+    .tabs button.active { font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="tabs">
+    <button id="tab-export" class="active">导出</button>
+    <button id="tab-help">使用步骤</button>
+  </div>
+
+  <div id="page-export">
+    <p>导出画板为 design.zip（design.json + img/ + padded/ 完整数据包），解压后在 Photoshop 里运行 rebuild.jsx 一键重建 PSD。</p>
+    <label><input type="radio" name="scope" value="selection" checked> 选中画板或画板内的图层</label>
+    <label><input type="radio" name="scope" value="page"> 当前页面全部顶层画板</label>
+    <label title="为罕见形状失败提供降级兜底图。每板多花十几秒、zip 明显变大；日常导出无需勾选"><input type="checkbox" id="opt-genl"> 生成形状降级兜底图（兼容模式，导出更慢）</label>
+    <button id="btn">导出 design.zip</button>
+    <pre id="log"></pre>
+  </div>
+
+  <div id="page-help" style="display:none">
+    <h4>三步得到 PSD</h4>
+    <ol class="steps">
+      <li><b>本插件</b>：选中画板 → 点「导出 design.zip」</li>
+      <li><b>解压</b>：把解压出的画板目录放进 Photoshop 脚本目录的 design/ 下</li>
+      <li><b>Photoshop</b>：文件 → 脚本 → 浏览，运行 <code>rebuild.jsx</code>（批量重建全部画板）或 <code>rebuild-one.jsx</code>（重建单块画板）</li>
+    </ol>
+    <h4>注意事项</h4>
+    <ol class="steps">
+      <li>PSD 内文字/形状可改文案与颜色；字号、字体、行距不可改</li>
+      <li>本机需安装设计稿所用字体（缺字时 PS 脚本会写字体清单标注风险）</li>
+      <li>图层缺失或视觉异常时看 PS 端日志，日志路径见文档 FAQ</li>
+    </ol>
+    <h4>链接</h4>
+    <p><a href="https://www.dreamanual.com/mg2psd/" target="_blank">完整文档与 FAQ（dreamanual.com）</a><br>
+       <a href="https://github.com/lantian-dreamanual/mastergo-to-psd" target="_blank">源码与问题反馈（GitHub）</a></p>
+  </div>
+
+  <script src="./vendor/pako.min.js"></script>
+  <script>
+    // ============ pad_core：剪贴数据包生成（Uint8Array 版，移植自 tools/pad_layers.js） ============
+    // 产出 padded/：R/C 剪贴图、manifest.json（覆盖率+填充真实性）、
+    // clip-extras.json（圆角容器推断裁剪）、baseline.png。
+    // 与 node 版差异：①M 图不再落盘（rebuild 不消费，仅内存派生 R）；
+    // ②L 图改为可选（形状失败兜底，默认关——每板省几十秒与上百 MB zip 体积）
+
+    function u8ReadU32BE(a, o) {
+      return ((a[o] << 24) | (a[o + 1] << 16) | (a[o + 2] << 8) | a[o + 3]) >>> 0;
+    }
+    function u8WriteU32BE(a, o, v) {
+      a[o] = (v >>> 24) & 255; a[o + 1] = (v >>> 16) & 255;
+      a[o + 2] = (v >>> 8) & 255; a[o + 3] = v & 255;
+    }
+    function u8Concat(list) {
+      var total = 0, i;
+      for (i = 0; i < list.length; i++) total += list[i].length;
+      var out = new Uint8Array(total), pos = 0;
+      for (i = 0; i < list.length; i++) { out.set(list[i], pos); pos += list[i].length; }
+      return out;
+    }
+
+    function decodePNG(buf) {
+      var off = 8, idat = [], w = 0, h = 0, ctype = 6;
+      while (off + 8 <= buf.length) {
+        var len = u8ReadU32BE(buf, off);
+        var type = String.fromCharCode(buf[off + 4], buf[off + 5], buf[off + 6], buf[off + 7]);
+        if (type === 'IHDR') { w = u8ReadU32BE(buf, off + 8); h = u8ReadU32BE(buf, off + 12); ctype = buf[off + 17]; }
+        else if (type === 'IDAT') idat.push(buf.subarray(off + 8, off + 8 + len));
+        off += 12 + len;
+      }
+      if (!w || !h || !idat.length) throw new Error('PNG 头解析失败');
+      var raw = pako.inflate(u8Concat(idat));
+      var ch = ctype === 6 ? 4 : 3;
+      var out = new Uint8Array(w * h * 4);
+      var pos = 0, prev = new Uint8Array(w * ch);
+      for (var y = 0; y < h; y++) {
+        var ft = raw[pos++];
+        var cur = new Uint8Array(w * ch);
+        for (var x = 0; x < w * ch; x++) {
+          var a = x >= ch ? cur[x - ch] : 0, bb = prev[x], c = x >= ch ? prev[x - ch] : 0;
+          var v = raw[pos + x];
+          if (ft === 1) v += a; else if (ft === 2) v += bb; else if (ft === 3) v += Math.floor((a + bb) / 2);
+          else if (ft === 4) { var pp = a + bb - c, pa = Math.abs(pp - a), pb = Math.abs(pp - bb), pc = Math.abs(pp - c); v += (pa <= pb && pa <= pc) ? a : (pb <= pc ? bb : c); }
+          cur[x] = v & 255;
+        }
+        pos += w * ch;
+        for (var x2 = 0; x2 < w; x2++) {
+          out[(y * w + x2) * 4] = cur[x2 * ch];
+          out[(y * w + x2) * 4 + 1] = cur[x2 * ch + 1];
+          out[(y * w + x2) * 4 + 2] = cur[x2 * ch + 2];
+          out[(y * w + x2) * 4 + 3] = ch === 4 ? cur[x2 * ch + 3] : 255;
+        }
+        prev.set(cur);
+      }
+      return { w: w, h: h, data: out };
+    }
+
+    function crc32(bytes) {
+      var t = crc32.table;
+      if (!t) {
+        t = crc32.table = new Array(256);
+        for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+      }
+      var cc = 0xFFFFFFFF;
+      for (var i = 0; i < bytes.length; i++) cc = t[(cc ^ bytes[i]) & 0xFF] ^ (cc >>> 8);
+      return (cc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function encodePNG(img) {
+      var w = img.w, h = img.h, stride = w * 4;
+      var raw = new Uint8Array((stride + 1) * h);
+      for (var y = 0; y < h; y++) {
+        raw[y * (stride + 1)] = 0;
+        raw.set(img.data.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
+      }
+      var idat = pako.deflate(raw, { level: 6 });
+      var ihdr = new Uint8Array(13);
+      u8WriteU32BE(ihdr, 0, w); u8WriteU32BE(ihdr, 4, h);
+      ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+      function chunk(type, data) {
+        var b = new Uint8Array(12 + data.length);
+        u8WriteU32BE(b, 0, data.length);
+        b[4] = type.charCodeAt(0); b[5] = type.charCodeAt(1); b[6] = type.charCodeAt(2); b[7] = type.charCodeAt(3);
+        b.set(data, 8);
+        u8WriteU32BE(b, 8 + data.length, crc32(u8Concat([new Uint8Array([b[4], b[5], b[6], b[7]]), data])));
+        return b;
+      }
+      return u8Concat([
+        new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+        chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', new Uint8Array(0))
+      ]);
+    }
+
+    function rotate90(img) {
+      var w = img.w, h = img.h, src = img.data;
+      var out = new Uint8Array(w * h * 4);
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+        var si = (y * w + x) * 4, di = (x * h + (h - 1 - y)) * 4;
+        out[di] = src[si]; out[di + 1] = src[si + 1]; out[di + 2] = src[si + 2]; out[di + 3] = src[si + 3];
+      }
+      return { w: h, h: w, data: out };
+    }
+
+    var PADW = 0, PADH = 0; // 当前画板画布尺寸（paste 边界用）
+
+    function paste(canvas, img, dx, dy) {
+      for (var y = 0; y < img.h; y++) {
+        var ty = dy + y;
+        if (ty < 0 || ty >= PADH) continue;
+        for (var x = 0; x < img.w; x++) {
+          var tx = dx + x;
+          if (tx < 0 || tx >= PADW) continue;
+          var si = (y * img.w + x) * 4, di = (ty * PADW + tx) * 4;
+          var sa = img.data[si + 3] / 255;
+          if (sa <= 0) continue;
+          var da = canvas.data[di + 3] / 255;
+          var oa = sa + da * (1 - sa);
+          for (var k = 0; k < 3; k++) {
+            canvas.data[di + k] = Math.round((img.data[si + k] * sa + canvas.data[di + k] * da * (1 - sa)) / oa);
+          }
+          canvas.data[di + 3] = Math.round(oa * 255);
+        }
+      }
+    }
+
+    var near = function (a, b, tol) { return a != null && Math.abs(a - b) <= tol; };
+
+    // 像素 (px,py) 在圆角矩形内的覆盖率（ss×ss 超采样）
+    function roundedRectCov(px, py, rect, r, ss) {
+      if (r <= 0) {
+        return (px >= rect.x && px < rect.x + rect.width &&
+                py >= rect.y && py < rect.y + rect.height) ? 1 : 0;
+      }
+      var cx0 = rect.x + r, cy0 = rect.y + r;
+      var cx1 = rect.x + rect.width - r, cy1 = rect.y + rect.height - r;
+      var hit = 0;
+      for (var iy = 0; iy < ss; iy++) {
+        var sy = py + (iy + 0.5) / ss;
+        for (var ix = 0; ix < ss; ix++) {
+          var sx = px + (ix + 0.5) / ss;
+          var dx = sx < cx0 ? cx0 - sx : (sx > cx1 ? sx - cx1 : 0);
+          var dy = sy < cy0 ? cy0 - sy : (sy > cy1 ? sy - cy1 : 0);
+          if (dx * dx + dy * dy <= r * r) hit++;
+        }
+      }
+      return hit / (ss * ss);
+    }
+
+    // 纯色填充真实性判别（仅容器）：JSON 填充与 MG 实际渲染存在不符时，
+    // 以整幅基准图为地面真值投票。fill<0.5 → rebuild 跳过形状重建
+    function fillTruthScore(n, b, nodeImg, nodeBox, baseImg) {
+      var vis = (n.fills || []).filter(function (f) { return f.visible !== false && f.type === 'SOLID'; });
+      if (!vis.length || !b || b.width <= 0 || b.height <= 0 || !baseImg) return null;
+      var f = vis[0];
+      var o = typeof f.opacity === 'number' ? f.opacity : 1;
+      var fr = [f.color.r * 255, f.color.g * 255, f.color.b * 255];
+      var gx0 = Math.max(0, Math.round(b.x - 6)), gy0 = Math.max(0, Math.round(b.y - 6));
+      var gx1 = Math.min(PADW, Math.round(b.x + b.width + 6)), gy1 = Math.min(PADH, Math.round(b.y + b.height + 6));
+      var sr = 0, sg = 0, sb = 0, sc = 0;
+      for (var y = gy0; y < gy1; y++) {
+        for (var x = gx0; x < gx1; x++) {
+          var inBox = x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+          if (inBox) continue;
+          var di = (y * PADW + x) * 4;
+          sr += baseImg.data[di]; sg += baseImg.data[di + 1]; sb += baseImg.data[di + 2]; sc++;
+        }
+      }
+      if (!sc) return null;
+      var bg = [sr / sc, sg / sc, sb / sc];
+      var expect1 = [o * fr[0] + (1 - o) * bg[0], o * fr[1] + (1 - o) * bg[1], o * fr[2] + (1 - o) * bg[2]];
+      var step = Math.max(3, Math.round(Math.min(b.width, b.height) / 10));
+      var votes = 0, total = 0;
+      var nx0 = Math.max(0, Math.round(b.x)), ny0 = Math.max(0, Math.round(b.y));
+      var nx1 = Math.min(PADW, Math.round(b.x + b.width)), ny1 = Math.min(PADH, Math.round(b.y + b.height));
+      for (var y2 = ny0 + step; y2 < ny1; y2 += step) {
+        for (var x2 = nx0 + step; x2 < nx1; x2 += step) {
+          var ix = x2 - Math.round(nodeBox.x), iy = y2 - Math.round(nodeBox.y);
+          if (nodeImg && ix >= 0 && iy >= 0 && ix < nodeImg.w && iy < nodeImg.h) {
+            if (nodeImg.data[(iy * nodeImg.w + ix) * 4 + 3] > 8) continue;
+          }
+          var di2 = (y2 * PADW + x2) * 4;
+          var pr = baseImg.data[di2], pg = baseImg.data[di2 + 1], pb = baseImg.data[di2 + 2];
+          var e1 = Math.abs(pr - expect1[0]) + Math.abs(pg - expect1[1]) + Math.abs(pb - expect1[2]);
+          var e2 = Math.abs(pr - bg[0]) + Math.abs(pg - bg[1]) + Math.abs(pb - bg[2]);
+          total++;
+          if (e1 < e2) votes++;
+        }
+      }
+      return total ? +(votes / total).toFixed(3) : 1;
+    }
+
+    // 对一个画板跑完整 pad 管线。payload/images 与主线程 result 消息一致；
+    // baselineBytes 为画板整幅渲染 PNG（fillTruthScore 地面真值）。
+    // 返回 { files:[{name,bytes}], manifest, clipExtras, stats:{placed,noImage,rotated,warn:[]} }
+    function padBoard(payload, imageMap, baselineBytes, opts) {
+      opts = opts || {};
+      var W = payload.page.width, H = payload.page.height;
+      PADW = W; PADH = H;
+      var files = [];
+      var stats = { placed: 0, noImage: 0, rotated: 0, warn: [] };
+      var manifest = {};
+      var clipExtras = {};
+
+      // baseline：解码用于填充真实性判别；解码失败只降级 fill 分数
+      var baseImg = null;
+      if (baselineBytes && baselineBytes.length) {
+        try {
+          baseImg = decodePNG(baselineBytes);
+          files.push({ name: 'padded/baseline.png', bytes: baselineBytes });
+        } catch (eB) { stats.warn.push('baseline 解码失败，填充真实性判别降级'); }
+      }
+
+      var d = { nodes: payload.nodes };
+      var byIdPad = {};
+      d.nodes.forEach(function (x) { byIdPad[x.id] = x; });
+
+      var pngCache = {};
+      var loadImg = function (n) {
+        if (!n.imagePath) return null;
+        if (!(n.imagePath in pngCache)) {
+          try { pngCache[n.imagePath] = decodePNG(imageMap[n.id]); }
+          catch (e) { pngCache[n.imagePath] = null; }
+        }
+        return pngCache[n.imagePath];
+      };
+
+      // 圆角裁剪容器推断：插件只对 clipsContent=true 的 FRAME 算 clippedBounds；
+      // MG 对带圆角且实际裁剪的 INSTANCE/COMPONENT（clipsContent 字段缺失）
+      // 同样裁剪子内容。判定证据 = 容器自身快照（bbox 尺寸 + 四角 alpha 全 <128）
+      var roundClip = {};
+      d.nodes.forEach(function (n) {
+        if (!(n.cornerRadius > 0) || n.visible === false || !n.absoluteBoundingBox) return;
+        var cimg = loadImg(n);
+        if (!cimg || cimg.w < 2 || cimg.h < 2) return;
+        var b = n.absoluteBoundingBox;
+        if (!near(cimg.w, b.width, 2) || !near(cimg.h, b.height, 2)) return;
+        var w1 = cimg.w - 1, h1 = (cimg.h - 1) * cimg.w;
+        var corners = [cimg.data[3], cimg.data[w1 * 4 + 3], cimg.data[h1 * 4 + 3], cimg.data[(h1 + w1) * 4 + 3]];
+        if (Math.max(corners[0], corners[1], corners[2], corners[3]) < 128) roundClip[n.id] = true;
+      });
+
+      d.nodes.forEach(function (n, i) {
+        var bytes = imageMap[n.id];
+        if (!bytes || !bytes.length) { stats.noImage++; return; }
+        var img;
+        try { img = decodePNG(bytes); }
+        catch (eD) { stats.warn.push('节点 ' + (n.name || i) + ' 快照解码失败，已跳过 pad'); return; }
+        var b = n.absoluteBoundingBox, rb = n.absoluteRenderBounds;
+        var box = null;
+        if (rb && near(img.w, rb.width, 2) && near(img.h, rb.height, 2)) box = rb;
+        else if (b && near(img.w, b.width, 2) && near(img.h, b.height, 2)) box = b;
+        else {
+          img = rotate90(img); stats.rotated++;
+          if (rb && near(img.w, rb.width, 2) && near(img.h, rb.height, 2)) box = rb;
+          else if (b && near(img.w, b.width, 2) && near(img.h, b.height, 2)) box = b;
+          else {
+            var c = (rb && rb.width > 0 && rb.height > 0)
+              ? { x: rb.x + rb.width / 2, y: rb.y + rb.height / 2 }
+              : (b ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : { x: W / 2, y: H / 2 });
+            box = { x: c.x - img.w / 2, y: c.y - img.h / 2 };
+          }
+        }
+        // 覆盖率 + 填充真实性得分（rebuild 闸门用）
+        if (b) {
+          var x0 = Math.max(0, Math.round(box.x)), y0 = Math.max(0, Math.round(box.y));
+          var x1 = Math.min(W, Math.round(box.x + img.w)), y1 = Math.min(H, Math.round(box.y + img.h));
+          var opaque = 0, area = 0;
+          for (var y3 = y0; y3 < y1; y3++) {
+            for (var x3 = x0; x3 < x1; x3++) {
+              area++;
+              if (img.data[((y3 - y0) * img.w + (x3 - x0)) * 4 + 3] > 8) opaque++;
+            }
+          }
+          manifest[i] = {
+            cov: area ? +(opaque / area).toFixed(3) : 1,
+            fill: fillTruthScore(n, b, img, box, baseImg)
+          };
+        }
+        var canvas = { w: W, h: H, data: new Uint8Array(W * H * 4) };
+        paste(canvas, img, Math.round(box.x), Math.round(box.y));
+
+        // 容器裁剪：clippedBounds（插件已算）‖ 圆角容器推断（roundClip 祖先交集）
+        var rclips = [];
+        (function () {
+          var cur = n.parentId ? byIdPad[n.parentId] : null, g = 0;
+          while (cur && g++ < 200) {
+            if (roundClip[cur.id]) rclips.push(cur);
+            cur = cur.parentId ? byIdPad[cur.parentId] : null;
+          }
+        })();
+        var cb = n.clippedBounds || null;
+        if (!cb && rclips.length) {
+          var rect = { x: box.x, y: box.y, width: img.w, height: img.h };
+          for (var ci0 = 0; ci0 < rclips.length; ci0++) {
+            var cr = rclips[ci0].absoluteBoundingBox;
+            var ax1 = Math.max(rect.x, cr.x), ay1 = Math.max(rect.y, cr.y);
+            var ax2 = Math.min(rect.x + rect.width, cr.x + cr.width);
+            var ay2 = Math.min(rect.y + rect.height, cr.y + cr.height);
+            rect = { x: ax1, y: ay1, width: ax2 - ax1, height: ay2 - ay1 };
+          }
+          if (rect.width > 0 && rect.height > 0) {
+            // 节点矩形 9×9 采样点对该圆角矩形链的覆盖率，明显被裁才产出
+            var minCov = 1;
+            for (var sy = 0; sy <= 8 && minCov >= 0.98; sy++) {
+              for (var sx = 0; sx <= 8 && minCov >= 0.98; sx++) {
+                var px = rect.x + rect.width * sx / 8;
+                var py = rect.y + rect.height * sy / 8;
+                var cov = 1;
+                for (var ci1 = 0; ci1 < rclips.length; ci1++) {
+                  cov *= roundedRectCov(px, py, rclips[ci1].absoluteBoundingBox, rclips[ci1].cornerRadius || 0, 3);
+                  if (cov < minCov) minCov = cov;
+                }
+              }
+            }
+            if (minCov < 0.98) {
+              cb = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+              clipExtras[i] = cb;
+            }
+          }
+        }
+        if (cb) {
+          var cx0 = Math.max(0, Math.round(cb.x)), cy0 = Math.max(0, Math.round(cb.y));
+          var cx1 = Math.min(W, Math.round(cb.x + cb.width)), cy1 = Math.min(H, Math.round(cb.y + cb.height));
+          for (var y4 = 0; y4 < H; y4++) {
+            if (y4 < cy0 || y4 >= cy1) {
+              for (var xa = 0; xa < W; xa++) canvas.data[(y4 * W + xa) * 4 + 3] = 0;
+            }
+          }
+          for (var y5 = cy0; y5 < cy1; y5++) {
+            for (var x5 = 0; x5 < W; x5++) {
+              if (x5 < cx0 || x5 >= cx1) canvas.data[(y5 * W + x5) * 4 + 3] = 0;
+            }
+          }
+          var cw = cx1 - cx0, chh = cy1 - cy0;
+          if (cw > 0 && chh > 0) {
+            var crop = new Uint8Array(cw * chh * 4);
+            for (var y6 = 0; y6 < chh; y6++) {
+              crop.set(canvas.data.subarray(((cy0 + y6) * W + cx0) * 4, ((cy0 + y6) * W + cx1) * 4), y6 * cw * 4);
+            }
+            files.push({ name: 'padded/C' + i + '.png', bytes: encodePNG({ w: cw, h: chh, data: crop }) });
+
+            // 蒙版（内存派生 R，不落盘）：可见区域 = clipsContent/圆角容器祖先的
+            // 逐像素圆角矩形交集；R = 蒙版紧裁剪（rgb=白 alpha=蒙版亮度）
+            var clips = [], seenClips = {};
+            (function () {
+              var cur2 = n.parentId ? byIdPad[n.parentId] : null, g2 = 0;
+              while (cur2 && g2++ < 200) {
+                if ((cur2.clipsContent || roundClip[cur2.id]) && cur2.absoluteBoundingBox && !seenClips[cur2.id]) {
+                  seenClips[cur2.id] = true;
+                  clips.push(cur2);
+                }
+                cur2 = cur2.parentId ? byIdPad[cur2.parentId] : null;
+              }
+            })();
+            if (clips.length) {
+              var SS = 3;
+              var mask = new Uint8Array(W * H * 4);
+              for (var my = 0; my < H; my++) {
+                for (var mx = 0; mx < W; mx++) {
+                  var cov2 = 1;
+                  for (var ci2 = 0; ci2 < clips.length && cov2 > 0; ci2++) {
+                    cov2 *= roundedRectCov(mx, my, clips[ci2].absoluteBoundingBox, clips[ci2].cornerRadius || 0, SS);
+                  }
+                  var v = Math.round(cov2 * 255);
+                  var di3 = (my * W + mx) * 4;
+                  mask[di3] = v; mask[di3 + 1] = v; mask[di3 + 2] = v; mask[di3 + 3] = 255;
+                }
+              }
+              var rCrop = new Uint8Array(cw * chh * 4);
+              for (var ry = 0; ry < chh; ry++) {
+                for (var rx = 0; rx < cw; rx++) {
+                  var mi = ((cy0 + ry) * W + (cx0 + rx)) * 4;
+                  var ri = (ry * cw + rx) * 4;
+                  rCrop[ri] = 255; rCrop[ri + 1] = 255; rCrop[ri + 2] = 255;
+                  rCrop[ri + 3] = mask[mi];
+                }
+              }
+              files.push({ name: 'padded/R' + i + '.png', bytes: encodePNG({ w: cw, h: chh, data: rCrop }) });
+            }
+          }
+        }
+        if (opts.genL) files.push({ name: 'padded/L' + i + '.png', bytes: encodePNG(canvas) });
+        stats.placed++;
+      });
+
+      files.push({ name: 'padded/manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest)) });
+      if (Object.keys(clipExtras).length) {
+        files.push({ name: 'padded/clip-extras.json', bytes: new TextEncoder().encode(JSON.stringify(clipExtras)) });
+      }
+      return { files: files, manifest: manifest, clipExtras: clipExtras, stats: stats };
+    }
+
+    // ============ UI 逻辑 ============
+    var logEl = document.getElementById('log');
+
+    function log(text, cls) {
+      var line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = text;
+      logEl.appendChild(line);
+    }
+
+    function toBytes(value) {
+      if (value instanceof Uint8Array) return value;
+      if (value && value.buffer && typeof value.byteLength === 'number') {
+        return new Uint8Array(value.buffer, value.byteOffset || 0, value.byteLength);
+      }
+      if (Array.isArray(value)) return new Uint8Array(value);
+      if (value && typeof value === 'object') {
+        var keys = Object.keys(value);
+        var arr = new Array(keys.length);
+        for (var i = 0; i < keys.length; i++) arr[i] = value[keys[i]];
+        return new Uint8Array(arr);
+      }
+      return new Uint8Array(0);
+    }
+
+    function escapeNonAscii(text) {
+      return text.replace(/[\u0080-\uFFFF]/g, function (ch) {
+        var code = ch.charCodeAt(0).toString(16);
+        while (code.length < 4) code = '0' + code;
+        return '\\u' + code;
+      });
+    }
+
+    // ---- store-only ZIP（不压缩），避免 ExtendScript 端做任何二进制处理 ----
+    var CRC_TABLE = (function () {
+      var t = new Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        t[n] = c >>> 0;
+      }
+      return t;
+    })();
+
+    function crc32zip(bytes) {
+      var c = 0xFFFFFFFF;
+      for (var i = 0; i < bytes.length; i++) {
+        c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+      }
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function u16(v) { return [v & 255, (v >>> 8) & 255]; }
+    function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+
+    function asciiBytes(s) {
+      var a = new Uint8Array(s.length);
+      for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 255;
+      return a;
+    }
+
+    // 文件名专用：真正的 UTF-8 编码（画板名含中文时按 charCode 低 8 位截断
+    // 会写出非法字节，macOS 解压报「错误 79」，2026-12-05 实测）
+    function utf8Bytes(str) {
+      var out = [];
+      for (var i = 0; i < str.length; i++) {
+        var c = str.charCodeAt(i);
+        if (c < 0x80) {
+          out.push(c);
+        } else if (c < 0x800) {
+          out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+        } else {
+          out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+        }
+      }
+      return new Uint8Array(out);
+    }
+
+    function dosDateTime(d) {
+      var year = Math.max(1980, d.getFullYear());
+      var date = ((year - 1980) << 9) | (d.getMonth() + 1) << 5 | d.getDate();
+      var time = d.getHours() << 11 | d.getMinutes() << 5 | Math.floor(d.getSeconds() / 2);
+      return { date: date & 0xFFFF, time: time & 0xFFFF };
+    }
+
+    function buildZip(files) {
+      var parts = [];
+      var central = [];
+      var offset = 0;
+
+      files.forEach(function (file) {
+        var nameB = utf8Bytes(file.name);
+        var crc = crc32zip(file.bytes);
+        var dt = dosDateTime(new Date());
+        var local = [].concat(
+          u32(0x04034b50), u16(20), u16(0x0800), u16(0),
+          u16(dt.time), u16(dt.date),
+          u32(crc), u32(file.bytes.length), u32(file.bytes.length),
+          u16(nameB.length), u16(0)
+        );
+        parts.push(new Uint8Array(local));
+        parts.push(nameB);
+        parts.push(file.bytes);
+
+        central.push({
+          nameB: nameB,
+          crc: crc,
+          size: file.bytes.length,
+          offset: offset,
+          dt: dt
+        });
+
+        offset += local.length + nameB.length + file.bytes.length;
+      });
+
+      var centralStart = offset;
+      central.forEach(function (e) {
+        var rec = [].concat(
+          u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0),
+          u16(e.dt.time), u16(e.dt.date),
+          u32(e.crc), u32(e.size), u32(e.size),
+          u16(e.nameB.length), u16(0), u16(0), u16(0), u16(0), u32(0),
+          u32(e.offset)
+        );
+        parts.push(new Uint8Array(rec));
+        parts.push(e.nameB);
+        offset += rec.length + e.nameB.length;
+      });
+
+      var eocd = [].concat(
+        u32(0x06054b50), u16(0), u16(0),
+        u16(central.length), u16(central.length),
+        u32(offset - centralStart), u32(centralStart), u16(0)
+      );
+      parts.push(new Uint8Array(eocd));
+
+      var total = 0;
+      parts.forEach(function (p) { total += p.length; });
+      var out = new Uint8Array(total);
+      var pos = 0;
+      parts.forEach(function (p) {
+        out.set(p, pos);
+        pos += p.length;
+      });
+      return out;
+    }
+
+    function download(bytes, filename) {
+      var url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+      var link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.click();
+      window.setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 1000);
+    }
+
+    // ---- 标签页 ----
+    document.getElementById('tab-export').addEventListener('click', function () { switchTab('export'); });
+    document.getElementById('tab-help').addEventListener('click', function () { switchTab('help'); });
+    function switchTab(name) {
+      document.getElementById('page-export').style.display = name === 'export' ? '' : 'none';
+      document.getElementById('page-help').style.display = name === 'help' ? '' : 'none';
+      document.getElementById('tab-export').className = name === 'export' ? 'active' : '';
+      document.getElementById('tab-help').className = name === 'help' ? 'active' : '';
+    }
+
+    document.getElementById('btn').addEventListener('click', function () {
+      if (typeof pako === 'undefined') {
+        log('错误：pako.min.js 加载失败（vendor/pako.min.js 缺失），无法生成剪贴数据包。请重新安装完整插件。', 'err');
+        return;
+      }
+      logEl.textContent = '';
+      log('开始导出…');
+      var scope = document.querySelector('input[name="scope"]:checked').value;
+      var genL = document.getElementById('opt-genl').checked;
+      parent.postMessage({ type: 'export', scope: scope, genL: genL }, '*');
+    });
+
+    window.onmessage = function (event) {
+      var msg = event.data;
+      if (!msg || !msg.type) return;
+
+      if (msg.type === 'status') {
+        log(msg.message);
+        return;
+      }
+
+      if (msg.type === 'error') {
+        log('导出失败：' + msg.message, 'err');
+        return;
+      }
+
+      if (msg.type === 'result') {
+        var artboards = msg.artboards || [{
+          name: (msg.payload && msg.payload.page.name) || 'MasterGo',
+          payload: msg.payload,
+          images: msg.images,
+          baseline: msg.baseline
+        }];
+        var multi = artboards.length > 1;
+        var files = [];
+        var usedNames = {};
+
+        artboards.forEach(function (ab) {
+          var dirName = String(ab.name || '画板').replace(/[\/\\:\0]/g, '-') || '画板';
+          if (usedNames[dirName]) {
+            usedNames[dirName]++;
+            dirName = dirName + '-' + usedNames[dirName];
+          } else {
+            usedNames[dirName] = 1;
+          }
+          var prefix = multi ? dirName + '/' : '';
+
+          var imageMap = {};
+          (ab.images || []).forEach(function (entry) {
+            imageMap[entry.id] = toBytes(entry.bytes);
+          });
+
+          var payload = ab.payload;
+          var imageCount = 0;
+          payload.nodes.forEach(function (node, i) {
+            var bytes = imageMap[node.id];
+            delete node.imageDataUri;
+            if (bytes && bytes.length) {
+              node.imagePath = 'img/' + i + '.png';
+              files.push({ name: prefix + node.imagePath, bytes: bytes });
+              imageCount++;
+            } else {
+              node.imagePath = null;
+            }
+          });
+
+          if (ab.baseline) {
+            payload.baselinePath = 'img/baseline.png';
+            files.push({ name: prefix + 'img/baseline.png', bytes: toBytes(ab.baseline) });
+          }
+
+          // ---- pad 管线：导出即产出 padded/ 完整数据包 ----
+          // （剪贴图 R/C + manifest 覆盖率 + clip-extras 圆角推断；M 不落盘、
+          // L 兼容模式可选。PS 端 rebuild.jsx 拿到 zip 即可直接重建，无需
+          // 再跑 node 工具——2026-12-07 发布版改造）
+          var padRes = null;
+          try {
+            padRes = padBoard(payload, imageMap, toBytes(ab.baseline), { genL: !!msg.genL });
+            padRes.files.forEach(function (pf) {
+              files.push({ name: prefix + pf.name, bytes: pf.bytes });
+            });
+          } catch (ePad) {
+            log('画板「' + payload.page.name + '」pad 数据包生成失败：' + ePad.message + '（zip 只含 design.json+img，需补跑 pad 工具）', 'warn');
+          }
+
+          var json = escapeNonAscii(JSON.stringify(payload));
+          files.push({ name: prefix + 'design.json', bytes: asciiBytes(json) });
+
+          var statLine = '画板「' + payload.page.name + '」：' + payload.page.width + ' × ' + payload.page.height +
+            '，' + payload.nodes.length + ' 个节点，' + imageCount + ' 张图片' + (multi ? ' → ' + dirName + '/' : '');
+          if (padRes) {
+            statLine += '，剪贴图 ' + (padRes.files.filter(function (f) { return /^padded\/[RC]/.test(f.name); }).length) + ' 张';
+          }
+          log(statLine, padRes ? 'ok' : 'warn');
+          if (padRes && padRes.stats.warn.length) {
+            padRes.stats.warn.forEach(function (w) { log('  ⚠ ' + w, 'warn'); });
+          }
+          // 画板级失败警告（主线程收集：快照导出为空、baseline 缺失等）
+          (ab.warnings || []).forEach(function (w) { log('  ⚠ ' + w, 'warn'); });
+        });
+
+        download(buildZip(files), 'design.zip');
+
+        log('导出完成，共 ' + artboards.length + ' 个画板（含 padded 剪贴数据包）。', 'ok');
+        log('下一步：');
+        log('① 解压 design.zip，把画板目录放进 Photoshop 脚本旁的 design/ 目录');
+        log('② Photoshop → 文件 → 脚本 → 浏览，运行 rebuild.jsx（全部画板）或 rebuild-one.jsx（单块画板）');
+        log('详细文档：dreamanual.com/mg2psd ｜ 问题反馈：GitHub 仓库 Issues（见「使用步骤」标签页）');
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# 设计稿数据（含公司/客户内容，一律不入库）
+photoshop/design/
+*.psd
+*-fonts.txt
+design.zip
+
+# 会话与工作产物
+.workbuddy/
+.temp/
+
+# 系统
+.DS_Store
+HANDOFF.md

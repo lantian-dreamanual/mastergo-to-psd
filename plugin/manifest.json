@@ -1,0 +1,7 @@
+{
+  "name": "MasterGo to PSD Exporter",
+  "id": 211840961422950,
+  "api": "1.0.0",
+  "main": "./main.js",
+  "ui": "./ui.html"
+}
