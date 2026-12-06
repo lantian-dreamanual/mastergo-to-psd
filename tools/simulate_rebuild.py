@@ -8,7 +8,7 @@ import json
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw
 
 W, H = 750, 1625
 
@@ -273,6 +273,11 @@ def composite(nodes, rules, design_dir, W, H):
     if os.path.exists(mpath):
         with open(mpath, encoding='utf-8') as f:
             manifest = json.load(f)
+    clip_extras = {}
+    cepath = os.path.join(design_dir, 'padded', 'clip-extras.json')
+    if os.path.exists(cepath):
+        with open(cepath, encoding='utf-8') as f:
+            clip_extras = json.load(f)
     placed = []
     for i, n in enumerate(nodes):
         if n.get('visible') is False or n['id'] in skip_hidden:
@@ -295,12 +300,56 @@ def composite(nodes, rules, design_dir, W, H):
         action = rules(n, ctx)
         if action == 'skip':
             continue
-        # text/shape 模拟：直接用 pad 图近似（形状层在 PS 中以纯色重建，
-        # 视觉与节点快照一致，仅可编辑性不同，不影响合成正确性验证）
+        # text/shape/place 模拟：优先用 pad 的整幅 L 图（genL 兼容模式导出）；
+        # 插件默认导出不含 L 图 → 回退节点快照 img/{i}.png 按 rebuild 同口径
+        # 定位（rb/b 尺寸匹配 → 旋转 90° 重试 → 中心兜底），近似度足够做
+        # 合成正确性验证
         path = os.path.join(design_dir, 'padded', 'L%d.png' % i)
-        if not os.path.exists(path):
-            continue
-        layer = Image.open(path).convert('RGBA')
+        if os.path.exists(path):
+            layer = Image.open(path).convert('RGBA')
+        else:
+            ipath = os.path.join(design_dir, 'img', '%d.png' % i)
+            if not os.path.exists(ipath):
+                continue
+            img = Image.open(ipath).convert('RGBA')
+            rb = n.get('absoluteRenderBounds') or {}
+            box_use = None
+            for cand in (rb, box):
+                if cand and abs(cand.get('width', 0) - img.size[0]) <= 2 \
+                        and abs(cand.get('height', 0) - img.size[1]) <= 2:
+                    box_use = cand
+                    break
+            if box_use is None:
+                img = img.transpose(Image.ROTATE_90)
+                for cand in (rb, box):
+                    if cand and abs(cand.get('width', 0) - img.size[0]) <= 2 \
+                            and abs(cand.get('height', 0) - img.size[1]) <= 2:
+                        box_use = cand
+                        break
+            if box_use is None:
+                c = rb or box or {}
+                cx = c.get('x', W / 2.0) + c.get('width', 0) / 2.0
+                cy = c.get('y', H / 2.0) + c.get('height', 0) / 2.0
+                box_use = {'x': cx - img.size[0] / 2.0, 'y': cy - img.size[1] / 2.0}
+            layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+            layer.alpha_composite(img, (int(round(box_use['x'])), int(round(box_use['y']))))
+            # 裁剪对齐 rebuild 口径：clippedBounds（clipsContent 容器）‖
+            # clip-extras（圆角容器推断）。有 R 图（蒙版亮度）时按逐像素
+            # alpha 相乘（保住圆角），否则矩形置零
+            cb = n.get('clippedBounds') or clip_extras.get(str(i))
+            if cb:
+                cx0 = max(0, int(round(cb['x'])))
+                cy0 = max(0, int(round(cb['y'])))
+                cx1 = min(W, int(round(cb['x'] + cb['width'])))
+                cy1 = min(H, int(round(cb['y'] + cb['height'])))
+                if cx1 > cx0 and cy1 > cy0:
+                    rect_mask = Image.new('L', (W, H), 0)
+                    ImageDraw.Draw(rect_mask).rectangle([cx0, cy0, cx1 - 1, cy1 - 1], fill=255)
+                    rpath = os.path.join(design_dir, 'padded', 'R%d.png' % i)
+                    if os.path.exists(rpath):
+                        rimg = Image.open(rpath).convert('RGBA').split()[3]
+                        rect_mask.paste(rimg, (cx0, cy0))
+                    layer.putalpha(ImageChops.multiply(layer.split()[3], rect_mask))
         canvas.alpha_composite(layer)
         placed.append((i, action, n['type'], n.get('name')))
     return canvas, placed

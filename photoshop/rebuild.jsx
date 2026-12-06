@@ -492,6 +492,9 @@ function rebuildOne(jsonFile, multi) {
     if (baselineFile) {
       var baselineLayer = placeFull(doc, baselineFile, '__BASELINE__');
       baselineLayer.opacity = 50;
+      // 默认隐藏：50% 整页比对底图，可见会压住重建结果并随 PSD 保存。
+      // 目视比对时在图层面板手动点亮即可
+      baselineLayer.visible = false;
       // 组层级重组后 activeLayer 可能已位于某个组内，Plc 置入的新层会
       // 落在组里；基准图必须是最顶层叠加。临时锚组（layerSets.add()
       // 必落在文档最顶）作参照，PLACEBEFORE 它即精确置顶，随后删除
