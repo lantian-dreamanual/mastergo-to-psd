@@ -45,7 +45,7 @@
     <h4>三步得到 PSD</h4>
     <ol class="steps">
       <li><b>本插件</b>：选中画板 → 点「导出 design.zip」</li>
-      <li><b>解压</b>：把解压出的画板目录放进 Photoshop 脚本目录的 design/ 下</li>
+      <li><b>解压</b>：解压得到 design 文件夹，把它整个挪到 rebuild.jsx 旁边（同级），文件夹名保持 design</li>
       <li><b>Photoshop</b>：文件 → 脚本 → 浏览，运行 <code>rebuild.jsx</code>（批量重建全部画板）或 <code>rebuild-one.jsx</code>（重建单块画板）</li>
     </ol>
     <h4>注意事项</h4>
@@ -732,7 +732,7 @@
 
         log('导出完成，共 ' + artboards.length + ' 个画板（含 padded 剪贴数据包）。', 'ok');
         log('下一步：');
-        log('① 解压 design.zip，把画板目录放进 Photoshop 脚本旁的 design/ 目录');
+        log('① 解压 design.zip 得到 design 文件夹，整个挪到 rebuild.jsx 旁边（同级）');
         log('② Photoshop → 文件 → 脚本 → 浏览，运行 rebuild.jsx（全部画板）或 rebuild-one.jsx（单块画板）');
         log('详细文档：dreamanual.com/mg2psd ｜ 问题反馈：GitHub 仓库 Issues（见「使用步骤」标签页）');
       }

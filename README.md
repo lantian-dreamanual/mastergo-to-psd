@@ -5,7 +5,7 @@
 ## 使用流程（两步）
 
 ```
-MasterGo 插件导出 design.zip  ──►  解压到 photoshop/design/  ──►  PS 里运行 rebuild.jsx
+MasterGo 插件导出 design.zip  ──►  解压出的 design 文件夹挪到脚本旁  ──►  PS 里运行 rebuild.jsx
 （design.json + img/ + padded/ 完整数据包）                      （自动重建全部画板 → PSD）
 ```
 
