@@ -19,7 +19,7 @@ MasterGo 插件导出 design.zip  ──►  解压到 photoshop/design/  ──
 
 - Photoshop：实测环境 **macOS + PS 27.8**；脚本大量规避了该版本的 API 兼容性问题（见 docs/PS2026-PITFALLS.md），其他版本未验证
 - 字体：本机需安装设计稿所用字体，缺字时重建会写 `<画板名>-fonts.txt` 清单标注风险
-- MasterGo 插件安装：客户端 `插件 > 开发者模式 > 创建/添加插件`，导入 `plugin/manifest.json`
+- MasterGo 插件安装：插件社区页 <https://mastergo.com/community/plugin/211840961422950>，客户端内一键安装（本地调试可走 `插件 > 开发者模式`，导入 `plugin/manifest.json`）
 
 ## 交付边界
 
