@@ -12,7 +12,7 @@ function baselineOffsetFor(fontSize) {
 
 var PLACE_BASELINE = true; // 是否置入整页基准图供目视比对
 var STOP_ON_ERROR = false; // 单节点失败时 false 跳过继续（失败清单写入进度文件），true 立即中断
-var NODE_RANGE_START = 0; // 只重建 [START, END] 区间的节点，全量跑保持 0 和大数即可
+var NODE_RANGE_START = 0; // 只重建 [START, END] 区间的节点，全量重建保持 0 和大数即可
 var NODE_RANGE_END = 999999;
 var PROGRESS_PATH = '/tmp/mg_rebuild_progress.txt';
 var IMG_ROOT = null; // 解压目录下的 padded/ 绝对路径（整幅画布尺寸的定位图层），选中 design.json 后填充
@@ -1588,7 +1588,7 @@ function writeFontManifest(nodes, page, psdDir, canvasW, canvasH) {
 // MG 组 NORMAL（隔离组）必须显式设 normal，否则嵌套组的透明度合成语义
 // 静默改变；MG PASS_THROUGH 对组=PS 默认（显式设 PASSTHROUGH 不依赖默
 // 认值），对叶子图层无意义直接跳过。全函数外层兜底 try：任何未预期异常
-// 记 BLEND-FAIL 并保持正常模式，不炸节点创建（二跑 bm-COLOR 实测：
+// 记 BLEND-FAIL 并保持正常模式，不中断节点创建（bm-COLOR 第二次实测：
 // 异常逃出 applyBlend 导致整个节点失败、图层滞留文档根）
 function applyBlend(doc, layer, mode) {
   try {

@@ -258,7 +258,7 @@
       return total ? +(votes / total).toFixed(3) : 1;
     }
 
-    // 对一个画板跑完整 pad 管线。payload/images 与主线程 result 消息一致；
+    // 对一个画板执行完整 pad 管线。payload/images 与主线程 result 消息一致；
     // baselineBytes 为画板整幅渲染 PNG（fillTruthScore 地面真值）。
     // 返回 { files:[{name,bytes}], manifest, clipExtras, stats:{placed,noImage,rotated,warn:[]} }
     function padBoard(payload, imageMap, baselineBytes, opts) {
@@ -701,7 +701,7 @@
           // ---- pad 管线：导出即产出 padded/ 完整数据包 ----
           // （剪贴图 R/C + manifest 覆盖率 + clip-extras 圆角推断；M 不落盘、
           // L 兼容模式可选。PS 端 rebuild.jsx 拿到 zip 即可直接重建，无需
-          // 再跑 node 工具——2026-12-07 发布版改造）
+          // 再执行 node 工具——2026-12-07 发布版改造）
           var padRes = null;
           try {
             padRes = padBoard(payload, imageMap, toBytes(ab.baseline), { genL: !!msg.genL });
@@ -709,7 +709,7 @@
               files.push({ name: prefix + pf.name, bytes: pf.bytes });
             });
           } catch (ePad) {
-            log('画板「' + payload.page.name + '」pad 数据包生成失败：' + ePad.message + '（zip 只含 design.json+img，需补跑 pad 工具）', 'warn');
+            log('画板「' + payload.page.name + '」pad 数据包生成失败：' + ePad.message + '（zip 只含 design.json+img，需另行执行 pad 工具）', 'warn');
           }
 
           var json = escapeNonAscii(JSON.stringify(payload));
