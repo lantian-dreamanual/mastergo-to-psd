@@ -2,15 +2,16 @@
 
 把 MasterGo 设计稿转成 Photoshop 可直接编辑的 PSD。文字保留为文字图层，纯色图形保留为形状图层（圆角/描边/投影/渐变随建），混合模式、容器圆角裁剪、蒙版语义逐像素还原；复杂效果以高清快照置入。
 
-## 使用流程（两步）
+## 使用流程（三步）
 
 ```
 MasterGo 插件导出 design.zip（自带脚本）  ──►  解压  ──►  PS 里运行包内 rebuild.jsx
 （design.json + img/ + padded/ 完整数据包）                      （自动重建全部画板 → PSD）
 ```
 
-1. **MasterGo 插件**：选中画板（或「当前页面全部画板」），点导出。zip 里是完整数据包——`design.json`（节点结构/文字/填充/效果）+ `img/`（逐层 PNG）+ `padded/`（剪贴蒙版底图、覆盖率清单、圆角容器推断），**zip 自带 rebuild.jsx 等重建脚本，解压即可使用，全程无命令行**。面板中「生成形状降级兜底图」日常无需勾选，重建出现形状缺失时勾选重新导出。
-2. **Photoshop**：`文件 > 脚本 > 浏览` → 选择解压出的文件夹里的 `rebuild.jsx`（脚本已随 zip 打包，仓库源文件在 `photoshop/`）。自动探测 `design/` 下全部画板，逐板重建并保存 PSD，日志写 `/tmp/mg_rebuild_progress.txt`。
+1. **MasterGo 插件**：选中画板（或「当前页面全部画板」），点导出 design.zip。zip 里是完整数据包——`design.json`（节点结构/文字/填充/效果）+ `img/`（逐层 PNG）+ `padded/`（剪贴蒙版底图、覆盖率清单、圆角容器推断），并自带 rebuild.jsx 等重建脚本。面板中「生成形状降级兜底图」日常无需勾选，重建出现形状缺失时勾选重新导出。
+2. **解压**：解压出的文件夹里自带 rebuild.jsx 等脚本与 design 画板数据文件夹。
+3. **Photoshop**：`文件 > 脚本 > 浏览` → 选择解压出的文件夹里的 `rebuild.jsx`（脚本已随 zip 打包，仓库源文件在 `photoshop/`）。自动探测 `design/` 下全部画板，逐板重建并保存 PSD，日志写 `/tmp/mg_rebuild_progress.txt`。
    - 需要重建指定的某一块画板：改用 `rebuild-one.jsx`（弹文件选择框选择单块 design.json）。
 
 也可以把 `.jsx` 放进 PS 安装目录的 `Presets/Scripts`，之后从菜单直接选。脚本本地运行，不依赖 Creative Cloud 账号。
