@@ -1564,7 +1564,7 @@ function writeFontManifest(nodes, page, psdDir, canvasW, canvasH) {
     '字体清单 | ' + (page.name || 'MasterGo'),
     '生成时间 ' + d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) +
       ' | 画布 ' + canvasW + 'x' + canvasH + ' | 文本节点 ' + textNodeCount + ' | 字体变体 ' + keys.length,
-    '交付提示：打开本 PSD 前请先安装以下字体（按 PostScript 名安装）。',
+    '打开这份 PSD 前请先安装以下字体（按 PostScript 名安装）。',
     ''
   ];
   for (var ki = 0; ki < keys.length; ki++) {
