@@ -5,7 +5,7 @@
 ## 使用流程（三步）
 
 1. **MasterGo 插件**：选中画板（或「当前页面全部画板」），点导出 design.zip。面板中「生成形状降级兜底图」日常无需勾选，重建出现形状缺失时勾选重新导出。
-2. **解压**：解压出的文件夹里自带 rebuild.jsx 等脚本与 design 画板数据文件夹。
+2. **解压**：解压 design.zip，解压出的文件夹里自带 rebuild.jsx 等脚本与 design 画板数据文件夹。
 3. **Photoshop**：`文件 > 脚本 > 浏览` → 选择解压出的文件夹里的 `rebuild.jsx`（脚本已随 zip 打包，仓库源文件在 `photoshop/`）。自动探测 `design/` 下全部画板，逐板重建并保存 PSD，日志写 `/tmp/mg_rebuild_progress.txt`。
    - 需要重建指定的某一块画板：改用 `rebuild-one.jsx`（弹文件选择框选择单块 design.json）。
 
