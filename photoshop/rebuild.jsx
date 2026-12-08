@@ -912,6 +912,12 @@ function buildNode(doc, node, idx, skipBool, skipDecor, decorRoot, skipHidden, s
   } else if (isSolidShape(node) && !node.rotation) {
     layer = buildSolidShape(doc, node, box, idx, cornerRadiusOf(node), false);
     shapeFillOpacity = firstFillOpacity(node);
+  } else if (node.syntheticBg) {
+    // 合成画板背景：导出器把画板根自身填充（SOLID/渐变）合成为垫底
+    // RECTANGLE（组件/编组作导出根时根填充此前不落 JSON，整块丢底色）。
+    // 走形状通道保可编辑性，圆角随画板根
+    layer = buildSolidShape(doc, node, box, idx, cornerRadiusOf(node), false);
+    shapeFillOpacity = firstFillOpacity(node);
   } else if (node.imagePath) {
     // 旋转的纯色形状也走这里：MasterGo 按 renderBounds 导出快照、已含旋转
     // 外观（45° 矩形实测 PNG 205×205 vs bbox 166×123），原生形状只能按轴

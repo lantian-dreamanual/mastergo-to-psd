@@ -35,6 +35,41 @@ async function runExport(scope, genL) {
 
       var nodes = [];
       var images = [];
+      // 画板根自身填充 → 合成垫底背景节点。此前只收 children，根填充不落
+      // JSON：组件/编组作导出根时底色画在根节点上，重建后整块丢底色
+      //（2026-12-08 预警详情组件实测）。合成节点放数组第 0 位，rebuild 层
+      // 序按数组序自底向上，天然垫底；圆角随根节点，syntheticBg 标记供
+      // rebuild 走形状通道（SOLID/渐变均支持）
+      var rootFills = serializePaints(frame.fills);
+      var hasVisibleRootFill = false;
+      for (var rf = 0; rf < rootFills.length; rf++) {
+        if (rootFills[rf].visible !== false) { hasVisibleRootFill = true; break; }
+      }
+      if (hasVisibleRootFill) {
+        var pageW = Math.round(frameBox.width);
+        var pageH = Math.round(frameBox.height);
+        nodes.push({
+          id: String(frame.id) + ':bg',
+          name: '背景',
+          type: 'RECTANGLE',
+          parentId: null,
+          visible: true,
+          absoluteBoundingBox: { x: 0, y: 0, width: pageW, height: pageH },
+          absoluteRenderBounds: { x: 0, y: 0, width: pageW, height: pageH },
+          rotation: 0,
+          opacity: 1,
+          blendMode: 'NORMAL',
+          isMask: false,
+          clipsContent: false,
+          cornerRadius: typeof frame.cornerRadius === 'number' ? round(frame.cornerRadius) : 0,
+          fills: rootFills,
+          strokes: [],
+          strokeWeight: 0,
+          strokeAlign: 'INSIDE',
+          hasImage: false,
+          syntheticBg: true
+        });
+      }
       // 失败收集：逐节点导出失败/空快照不再静默，画板级汇总后在 UI 展示
       //（与 rebuild.jsx NODE-FAIL 日志风格对齐）
       var warnings = [];
