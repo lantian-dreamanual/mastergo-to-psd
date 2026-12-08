@@ -21,6 +21,7 @@
     a { color: #7ab8ff; }
     code { background: #333; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
     .tabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid #3a3a3a; }
+    #log { max-height: 240px; overflow-y: auto; margin: 12px 0 0; padding: 8px 10px; background: #1c1c1c; border-radius: 6px; }
     .tabs button { margin: 0; padding: 6px 16px 8px; background: transparent; border: none; border-radius: 0; border-bottom: 2px solid transparent; color: #9a9a9a; font-size: 13px; }
     .tabs button:hover { color: #d0d0d0; }
     .tabs button.active { color: #fff; border-bottom-color: #3d7eff; font-weight: 600; }
@@ -34,7 +35,7 @@
 
   <div id="page-export">
     <p>导出画板为 design.zip（自带 PS 重建脚本 + design.json + img/ + padded/ 完整数据包），解压后直接在 Photoshop 里运行包内 rebuild.jsx 一键重建 PSD。</p>
-    <label><input type="radio" name="scope" value="selection" checked> 选中画板或画板内的图层</label>
+    <label><input type="radio" name="scope" value="selection" checked> 选中画板、组件或图层</label>
     <label><input type="radio" name="scope" value="page"> 当前页面全部顶层画板</label>
     <label title="为罕见形状失败提供降级兜底图。每板多花十几秒、zip 明显变大；日常导出无需勾选"><input type="checkbox" id="opt-genl"> 生成形状降级兜底图（兼容模式，导出更慢）</label>
     <button id="btn">导出 design.zip</button>
@@ -44,7 +45,7 @@
   <div id="page-help" style="display:none">
     <h4>三步得到 PSD</h4>
     <ol class="steps">
-      <li><b>本插件</b>：选中画板 → 点「导出 design.zip」</li>
+      <li><b>本插件</b>：选中画板、组件或图层 → 点「导出 design.zip」（画布上独立放置的组件可直接导出）</li>
       <li><b>解压</b>：解压出的文件夹里自带 rebuild.jsx 等脚本与 design 画板数据文件夹，无需挪放</li>
       <li><b>Photoshop</b>：文件 → 脚本 → 浏览，选择解压出的文件夹里的 <code>rebuild.jsx</code>（批量重建全部画板）或 <code>rebuild-one.jsx</code>（重建指定的某一块画板）</li>
     </ol>
@@ -480,6 +481,8 @@ TUcg6L2sIFBTRO+8iFBob3Rvc2hvcCDohJrmnKzljIXvvIkKCuS4gOOAgei/meS4quaWh+S7tuWkuemH
       if (cls) line.className = cls;
       line.textContent = text;
       logEl.appendChild(line);
+      // 自动滚到最新行：面板高度有限，失败提示在末尾必须直接可见
+      logEl.scrollTop = logEl.scrollHeight;
     }
 
     function toBytes(value) {

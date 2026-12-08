@@ -1,4 +1,4 @@
-mg.showUI(__html__, { width: 380, height: 250 });
+mg.showUI(__html__, { width: 420, height: 640 });
 
 mg.ui.onmessage = function (msg) {
   if (msg && msg.type === 'export') {
@@ -14,7 +14,7 @@ async function runExport(scope, genL) {
     if (!frames.length) {
       post({
         type: 'error',
-        message: '未找到画板。请选中画板或画板内的图层，再运行插件。'
+        message: '未找到画板。请选中画板、组件或画板内的图层，再运行插件。'
       });
       return;
     }
@@ -93,15 +93,18 @@ async function runExport(scope, genL) {
 function findFrames(page, scope) {
   var result = [];
   var candidates = [];
+  var allowLoose = false;
 
   if (scope === 'page') {
+    // 页面范围只收顶层画板，画布上散放的组件/编组不纳入
     candidates = page.children.slice();
   } else {
     candidates = page.selection.slice();
+    allowLoose = true;
   }
 
   for (var i = 0; i < candidates.length; i++) {
-    var frame = nearestFrame(candidates[i]);
+    var frame = nearestFrame(candidates[i], allowLoose);
     if (frame && result.indexOf(frame) < 0) {
       result.push(frame);
     }
@@ -109,8 +112,15 @@ function findFrames(page, scope) {
   return result;
 }
 
-function nearestFrame(node) {
+function nearestFrame(node, allowLoose) {
   if (isFrame(node)) return node;
+
+  // 画布上独立放置的组件/实例/编组（父级直接是 PAGE）自身作为导出对象：
+  // 它们没有外层画板，原逻辑走到 PAGE 即返回 null 导致「未找到画板」
+  if (allowLoose && node.parent && node.parent.type === 'PAGE' &&
+      (node.type === 'COMPONENT' || node.type === 'INSTANCE' || node.type === 'GROUP')) {
+    return node;
+  }
 
   var parent = node.parent;
   var guard = 0;
