@@ -2,7 +2,8 @@ MG 转 PSD（Photoshop 脚本包）
 
 一、这个文件夹里有什么
   rebuild.jsx      批量重建 design 文件夹下全部画板
-  rebuild-one.jsx  重建指定的某一块画板（弹窗中选择该画板的 design.json）
+  rebuild-one.jsx  重建指定的某一块画板（弹窗中选择该画板的 design.json，
+                   多画板导出时在 design/ 的画板名子文件夹里）
   design/          画板数据：design.json + img/ + padded/
                    （多画板导出时，design/ 下每块画板一个子文件夹）
 
