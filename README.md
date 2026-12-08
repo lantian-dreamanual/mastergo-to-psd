@@ -15,9 +15,9 @@
 
 - Photoshop：实测环境 **macOS + PS 27.8**；脚本大量规避了该版本的 API 兼容性问题（见 docs/PS2026-PITFALLS.md），其他版本未验证
 - 字体：本机需安装设计稿所用字体，缺字时重建会写 `<画板名>-fonts.txt` 清单标注风险
-- MasterGo 插件安装：插件社区页 <https://mastergo.com/community/plugin/211840961422950>，客户端内一键安装（本地调试可走 `插件 > 开发者模式`，导入 `plugin/manifest.json`）
+- MasterGo 插件安装：插件社区页 <https://mastergo.com/community/plugin/211840961422950>，客户端内一键安装
 
-## 交付边界
+## 可编辑范围
 
 重建出的 PSD 里可以直接改：文案内容、文字与图形颜色、纯色形状位置尺寸、图片移动/缩放/隐藏。
 
@@ -48,4 +48,4 @@
 - 个别长文本墨迹残差 ≤4px（AA 带内）；图层样式对话框里描边位置显示「居中」（几何补偿实际生效）；PLUS_DARKER/PLUS_LIGHTER 混合模式降级 normal（PS 无对应模式，有日志）
 - 带旋转图层与超大稿（数百节点）未在实稿大规模验证，首次使用留意快照比对
 
-详细文档与 FAQ：dreamanual.com/mg2psd
+详细文档与 FAQ：[dreamanual.com/works/mg2psd](https://dreamanual.com/works/mg2psd)
