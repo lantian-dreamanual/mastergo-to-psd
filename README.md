@@ -5,11 +5,11 @@
 ## 使用流程（两步）
 
 ```
-MasterGo 插件导出 design.zip  ──►  解压出的 design 文件夹挪到脚本旁  ──►  PS 里运行 rebuild.jsx
+MasterGo 插件导出 design.zip（自带脚本）  ──►  解压  ──►  PS 里运行包内 rebuild.jsx
 （design.json + img/ + padded/ 完整数据包）                      （自动重建全部画板 → PSD）
 ```
 
-1. **MasterGo 插件**：选中画板（或「当前页面全部画板」），点导出。zip 里是完整数据包——`design.json`（节点结构/文字/填充/效果）+ `img/`（逐层 PNG）+ `padded/`（剪贴蒙版底图、覆盖率清单、圆角容器推断），**解压即可重建，全程无命令行**。
+1. **MasterGo 插件**：选中画板（或「当前页面全部画板」），点导出。zip 里是完整数据包——`design.json`（节点结构/文字/填充/效果）+ `img/`（逐层 PNG）+ `padded/`（剪贴蒙版底图、覆盖率清单、圆角容器推断），**zip 自带 rebuild.jsx 等重建脚本，解压即可使用，全程无命令行**。
 2. **Photoshop**：`文件 > 脚本 > 浏览` → `photoshop/rebuild.jsx`。自动探测 `design/` 下全部画板，逐板重建并保存 PSD，日志写 `/tmp/mg_rebuild_progress.txt`。
    - 只想重建某一块板：用 `photoshop/rebuild-one.jsx`（弹文件选择框挑单块 design.json）。
 
