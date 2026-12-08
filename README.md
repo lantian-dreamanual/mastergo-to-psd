@@ -11,7 +11,7 @@ MasterGo 插件导出 design.zip（自带脚本）  ──►  解压  ──►
 
 1. **MasterGo 插件**：选中画板（或「当前页面全部画板」），点导出。zip 里是完整数据包——`design.json`（节点结构/文字/填充/效果）+ `img/`（逐层 PNG）+ `padded/`（剪贴蒙版底图、覆盖率清单、圆角容器推断），**zip 自带 rebuild.jsx 等重建脚本，解压即可使用，全程无命令行**。面板中「生成形状降级兜底图」日常无需勾选，重建出现形状缺失时勾选重新导出。
 2. **Photoshop**：`文件 > 脚本 > 浏览` → 选择解压出的文件夹里的 `rebuild.jsx`（脚本已随 zip 打包，仓库源文件在 `photoshop/`）。自动探测 `design/` 下全部画板，逐板重建并保存 PSD，日志写 `/tmp/mg_rebuild_progress.txt`。
-   - 只想重建某一块板：改用 `rebuild-one.jsx`（弹文件选择框挑单块 design.json）。
+   - 需要重建指定的某一块画板：改用 `rebuild-one.jsx`（弹文件选择框选择单块 design.json）。
 
 也可以把 `.jsx` 放进 PS 安装目录的 `Presets/Scripts`，之后从菜单直接选。脚本本地运行，不依赖 Creative Cloud 账号。
 

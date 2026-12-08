@@ -100,7 +100,7 @@ async function runExport(scope, genL) {
 
       var baselineBytes = await safeExport(frame);
       if (!baselineBytes || !baselineBytes.length) {
-        warnings.push('画板整幅渲染（baseline）导出失败，填充真实性判别将降级');
+        warnings.push('画板整幅快照导出失败，重建时外观可能存在差异');
       }
       artboards.push({
         name: frame.name || ('画板' + (fi + 1)),

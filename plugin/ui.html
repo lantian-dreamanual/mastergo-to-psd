@@ -8,7 +8,8 @@
     h4 { margin: 12px 0 6px; font-size: 13px; color: #d0d0d0; }
     p { margin: 0 0 12px; color: #b0b0b0; }
     label { display: block; margin: 6px 0; }
-    .opt-hint { margin: 2px 0 6px; font-size: 11px; color: #8a8a8a; }
+    .opt-extra { border-top: 1px solid #3a3a3a; margin-top: 10px; padding-top: 8px; }
+    .opt-hint { margin: 2px 0 6px; padding-left: 22px; font-size: 11px; color: #8a8a8a; }
     button { margin-top: 12px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
     #btn { background: #3d7eff; color: #fff; border: 1px solid #3d7eff; border-radius: 6px; padding: 8px 20px; font-weight: 600; margin-top: 16px; }
     #btn:hover { background: #5a92ff; }
@@ -39,7 +40,7 @@
     <p>导出画板为 design.zip（自带 PS 重建脚本 + design.json + img/ + padded/ 完整数据包），解压后直接在 Photoshop 里运行包内 rebuild.jsx 一键重建 PSD。</p>
     <label><input type="radio" name="scope" value="selection" checked> 选中画板、组件或图层</label>
     <label><input type="radio" name="scope" value="page"> 当前页面全部顶层画板</label>
-    <label><input type="checkbox" id="opt-genl"> 生成形状降级兜底图（兼容模式，导出更慢）</label>
+    <label class="opt-extra"><input type="checkbox" id="opt-genl"> 生成形状降级兜底图（兼容模式，导出更慢）</label>
     <p class="opt-hint">重建时个别形状或文字图层创建失败，以该节点的快照置入补位；日常导出无需勾选，勾选后导出耗时与 zip 体积明显增加。</p>
     <button id="btn">导出 design.zip</button>
     <pre id="log"></pre>
