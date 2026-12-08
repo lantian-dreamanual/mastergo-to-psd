@@ -49,7 +49,7 @@
     <h4>三步得到 PSD</h4>
     <ol class="steps">
       <li><b>本插件</b>：选中画板、组件或图层 → 点「导出 design.zip」（画布上独立放置的组件可直接导出）</li>
-      <li><b>解压</b>：解压出的文件夹里自带 rebuild.jsx 等脚本与 design 画板数据文件夹，无需移动任何文件</li>
+      <li><b>解压</b>：解压出的文件夹里自带 rebuild.jsx 等脚本与 design 画板数据文件夹，二者同级，直接可用</li>
       <li><b>Photoshop</b>：文件 → 脚本 → 浏览，选择解压出的文件夹里的 <code>rebuild.jsx</code>（批量重建全部画板）或 <code>rebuild-one.jsx</code>（重建指定的某一块画板）</li>
     </ol>
     <h4>注意事项</h4>
@@ -693,7 +693,7 @@ TUcg6L2sIFBTRO+8iFBob3Rvc2hvcCDohJrmnKzljIXvvIkKCuS4gOOAgei/meS4quaWh+S7tuWkuemH
           }
           // 画板数据统一收进 design/ 前缀：单画板 design/design.json，
           // 多画板 design/板名/design.json——zip 根目录留给内嵌脚本，
-          // 解压后脚本与 design/ 天然同级，无需移动
+          // 解压后脚本与 design/ 同级，直接可运行
           var prefix = 'design/' + (multi ? dirName + '/' : '');
 
           var imageMap = {};
