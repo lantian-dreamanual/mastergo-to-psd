@@ -28,7 +28,7 @@
 | 路径 | 用途 |
 |---|---|
 | `plugin/` | MasterGo 插件源码（导出 JSON + 逐层 PNG + pad 剪贴数据包，ZIP 打包） |
-| `photoshop/` | `rebuild.jsx`（批量重建）、`rebuild-one.jsx`（单板重建）、`verify-doc.jsx`（校验快照）；`design/` 为画板导出数据（不入库） |
+| `photoshop/` | `rebuild.jsx`（批量重建）、`rebuild-one.jsx`（单板重建）、`verify-doc.jsx`（校验快照） |
 | `tools/` | `pad_layers.js`（pad 合成，node 版——插件已内置同逻辑，此为兜底）、`simulate_rebuild.py`（本地模拟验证）、`gen_blend_test.py` / `gen_shadow_test.py`（合成回归板生成器） |
 | `samples/` | 最小模型示例数据 |
 | `docs/` | `PS2026-PITFALLS.md`（实测踩坑记录，换环境先查）、文本基线实测结论 |
