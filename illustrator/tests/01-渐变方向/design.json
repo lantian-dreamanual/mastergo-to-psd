@@ -1,0 +1,524 @@
+{
+ "version": 1,
+ "source": "mastergo",
+ "exportedAt": "2026-12-16T16:25:00+08:00",
+ "page": {
+  "name": "渐变方向对拍",
+  "width": 600,
+  "height": 400
+ },
+ "nodes": [
+  {
+   "id": "a:0",
+   "name": "标题",
+   "type": "TEXT",
+   "visible": true,
+   "absoluteBoundingBox": {
+    "x": 40,
+    "y": 30,
+    "width": 400,
+    "height": 36
+   },
+   "absoluteRenderBounds": {
+    "x": 40,
+    "y": 30,
+    "width": 400,
+    "height": 36
+   },
+   "rotation": 0,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "isMask": false,
+   "text": {
+    "characters": "渐变方向对拍：红→蓝 方向",
+    "textAlignHorizontal": "LEFT",
+    "textAlignVertical": "TOP",
+    "textAutoResize": "NONE",
+    "segments": [
+     {
+      "start": 0,
+      "end": 13,
+      "fontName": {
+       "family": "Source Han Sans CN",
+       "style": "Regular"
+      },
+      "fontSize": 20,
+      "fontWeight": 400,
+      "lineHeightByPx": 30,
+      "fills": [
+       {
+        "type": "SOLID",
+        "color": {
+         "r": 0.12,
+         "g": 0.12,
+         "b": 0.12,
+         "a": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "fills": [],
+   "strokes": [],
+   "strokeWeight": 0
+  },
+  {
+   "id": "a:1",
+   "name": "渐变-向下",
+   "type": "RECTANGLE",
+   "visible": true,
+   "absoluteBoundingBox": {
+    "x": 40,
+    "y": 90,
+    "width": 120,
+    "height": 120
+   },
+   "absoluteRenderBounds": {
+    "x": 40,
+    "y": 90,
+    "width": 120,
+    "height": 120
+   },
+   "rotation": 0,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "isMask": false,
+   "fills": [
+    {
+     "type": "GRADIENT_LINEAR",
+     "gradientStops": [
+      {
+       "position": 0,
+       "color": {
+        "r": 1,
+        "g": 0,
+        "b": 0,
+        "a": 1
+       }
+      },
+      {
+       "position": 1,
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 1,
+        "a": 1
+       }
+      }
+     ],
+     "gradientHandlePositions": [
+      {
+       "x": 0.5,
+       "y": 0.0
+      },
+      {
+       "x": 0.5,
+       "y": 1.0
+      }
+     ]
+    }
+   ],
+   "strokes": [],
+   "strokeWeight": 0
+  },
+  {
+   "id": "a:2",
+   "name": "渐变-右下",
+   "type": "RECTANGLE",
+   "visible": true,
+   "absoluteBoundingBox": {
+    "x": 190,
+    "y": 90,
+    "width": 120,
+    "height": 120
+   },
+   "absoluteRenderBounds": {
+    "x": 190,
+    "y": 90,
+    "width": 120,
+    "height": 120
+   },
+   "rotation": 0,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "isMask": false,
+   "fills": [
+    {
+     "type": "GRADIENT_LINEAR",
+     "gradientStops": [
+      {
+       "position": 0,
+       "color": {
+        "r": 1,
+        "g": 0,
+        "b": 0,
+        "a": 1
+       }
+      },
+      {
+       "position": 1,
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 1,
+        "a": 1
+       }
+      }
+     ],
+     "gradientHandlePositions": [
+      {
+       "x": 0.0,
+       "y": 0.0
+      },
+      {
+       "x": 1.0,
+       "y": 1.0
+      }
+     ]
+    }
+   ],
+   "strokes": [],
+   "strokeWeight": 0
+  },
+  {
+   "id": "a:3",
+   "name": "渐变-左下",
+   "type": "RECTANGLE",
+   "visible": true,
+   "absoluteBoundingBox": {
+    "x": 340,
+    "y": 90,
+    "width": 120,
+    "height": 120
+   },
+   "absoluteRenderBounds": {
+    "x": 340,
+    "y": 90,
+    "width": 120,
+    "height": 120
+   },
+   "rotation": 0,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "isMask": false,
+   "fills": [
+    {
+     "type": "GRADIENT_LINEAR",
+     "gradientStops": [
+      {
+       "position": 0,
+       "color": {
+        "r": 1,
+        "g": 0,
+        "b": 0,
+        "a": 1
+       }
+      },
+      {
+       "position": 1,
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 1,
+        "a": 1
+       }
+      }
+     ],
+     "gradientHandlePositions": [
+      {
+       "x": 1.0,
+       "y": 0.0
+      },
+      {
+       "x": 0.0,
+       "y": 1.0
+      }
+     ]
+    }
+   ],
+   "strokes": [],
+   "strokeWeight": 0
+  },
+  {
+   "id": "a:4",
+   "name": "渐变-向左",
+   "type": "RECTANGLE",
+   "visible": true,
+   "absoluteBoundingBox": {
+    "x": 490,
+    "y": 90,
+    "width": 120,
+    "height": 120
+   },
+   "absoluteRenderBounds": {
+    "x": 490,
+    "y": 90,
+    "width": 120,
+    "height": 120
+   },
+   "rotation": 0,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "isMask": false,
+   "fills": [
+    {
+     "type": "GRADIENT_LINEAR",
+     "gradientStops": [
+      {
+       "position": 0,
+       "color": {
+        "r": 1,
+        "g": 0,
+        "b": 0,
+        "a": 1
+       }
+      },
+      {
+       "position": 1,
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 1,
+        "a": 1
+       }
+      }
+     ],
+     "gradientHandlePositions": [
+      {
+       "x": 1.0,
+       "y": 0.5
+      },
+      {
+       "x": 0.0,
+       "y": 0.5
+      }
+     ]
+    }
+   ],
+   "strokes": [],
+   "strokeWeight": 0
+  },
+  {
+   "id": "a:10",
+   "name": "标签-向下",
+   "type": "TEXT",
+   "visible": true,
+   "absoluteBoundingBox": {
+    "x": 40,
+    "y": 225,
+    "width": 180,
+    "height": 24
+   },
+   "absoluteRenderBounds": {
+    "x": 40,
+    "y": 225,
+    "width": 180,
+    "height": 24
+   },
+   "rotation": 0,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "isMask": false,
+   "text": {
+    "characters": "向下 (0.5,0)->(0.5,1)",
+    "textAlignHorizontal": "LEFT",
+    "textAlignVertical": "TOP",
+    "textAutoResize": "NONE",
+    "segments": [
+     {
+      "start": 0,
+      "end": 19,
+      "fontName": {
+       "family": "Source Han Sans CN",
+       "style": "Regular"
+      },
+      "fontSize": 14,
+      "fontWeight": 400,
+      "lineHeightByPx": 21,
+      "fills": [
+       {
+        "type": "SOLID",
+        "color": {
+         "r": 0.12,
+         "g": 0.12,
+         "b": 0.12,
+         "a": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "fills": [],
+   "strokes": [],
+   "strokeWeight": 0
+  },
+  {
+   "id": "a:11",
+   "name": "标签-右下",
+   "type": "TEXT",
+   "visible": true,
+   "absoluteBoundingBox": {
+    "x": 190,
+    "y": 225,
+    "width": 180,
+    "height": 24
+   },
+   "absoluteRenderBounds": {
+    "x": 190,
+    "y": 225,
+    "width": 180,
+    "height": 24
+   },
+   "rotation": 0,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "isMask": false,
+   "text": {
+    "characters": "右下 (0,0)->(1,1)",
+    "textAlignHorizontal": "LEFT",
+    "textAlignVertical": "TOP",
+    "textAutoResize": "NONE",
+    "segments": [
+     {
+      "start": 0,
+      "end": 15,
+      "fontName": {
+       "family": "Source Han Sans CN",
+       "style": "Regular"
+      },
+      "fontSize": 14,
+      "fontWeight": 400,
+      "lineHeightByPx": 21,
+      "fills": [
+       {
+        "type": "SOLID",
+        "color": {
+         "r": 0.12,
+         "g": 0.12,
+         "b": 0.12,
+         "a": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "fills": [],
+   "strokes": [],
+   "strokeWeight": 0
+  },
+  {
+   "id": "a:12",
+   "name": "标签-左下",
+   "type": "TEXT",
+   "visible": true,
+   "absoluteBoundingBox": {
+    "x": 340,
+    "y": 225,
+    "width": 180,
+    "height": 24
+   },
+   "absoluteRenderBounds": {
+    "x": 340,
+    "y": 225,
+    "width": 180,
+    "height": 24
+   },
+   "rotation": 0,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "isMask": false,
+   "text": {
+    "characters": "左下 (1,0)->(0,1)",
+    "textAlignHorizontal": "LEFT",
+    "textAlignVertical": "TOP",
+    "textAutoResize": "NONE",
+    "segments": [
+     {
+      "start": 0,
+      "end": 15,
+      "fontName": {
+       "family": "Source Han Sans CN",
+       "style": "Regular"
+      },
+      "fontSize": 14,
+      "fontWeight": 400,
+      "lineHeightByPx": 21,
+      "fills": [
+       {
+        "type": "SOLID",
+        "color": {
+         "r": 0.12,
+         "g": 0.12,
+         "b": 0.12,
+         "a": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "fills": [],
+   "strokes": [],
+   "strokeWeight": 0
+  },
+  {
+   "id": "a:13",
+   "name": "标签-向左",
+   "type": "TEXT",
+   "visible": true,
+   "absoluteBoundingBox": {
+    "x": 490,
+    "y": 225,
+    "width": 180,
+    "height": 24
+   },
+   "absoluteRenderBounds": {
+    "x": 490,
+    "y": 225,
+    "width": 180,
+    "height": 24
+   },
+   "rotation": 0,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "isMask": false,
+   "text": {
+    "characters": "向左 (1,0.5)->(0,0.5)",
+    "textAlignHorizontal": "LEFT",
+    "textAlignVertical": "TOP",
+    "textAutoResize": "NONE",
+    "segments": [
+     {
+      "start": 0,
+      "end": 19,
+      "fontName": {
+       "family": "Source Han Sans CN",
+       "style": "Regular"
+      },
+      "fontSize": 14,
+      "fontWeight": 400,
+      "lineHeightByPx": 21,
+      "fills": [
+       {
+        "type": "SOLID",
+        "color": {
+         "r": 0.12,
+         "g": 0.12,
+         "b": 0.12,
+         "a": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "fills": [],
+   "strokes": [],
+   "strokeWeight": 0
+  }
+ ],
+ "baselinePngDataUri": null
+}

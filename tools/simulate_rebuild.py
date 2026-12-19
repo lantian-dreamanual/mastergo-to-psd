@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""本地模拟 rebuild.jsx 的 pad 合成规则，对比当前规则与修复规则的差异。
+"""本地模拟 rebuild-ps.jsx 的 pad 合成规则，对比当前规则与修复规则的差异。
 
 用法: python3 tools/simulate_rebuild.py <design_dir>
 输出: <design_dir>/sim_current.png / sim_fixed.png 及差异统计
@@ -173,7 +173,7 @@ def has_text_or_solid(nodes, kids, nid, depth=0):
             if any(f.get('visible') is not False and f.get('type') == 'SOLID'
                    for f in (c.get('fills') or [])):
                 return True
-        # 非实心填充（图片/渐变）后代阻断合并（与 rebuild.jsx 同步）：
+        # 非实心填充（图片/渐变）后代阻断合并（与 rebuild-ps.jsx 同步）：
         # 地图 image + 定位 icon 都是 IMAGE 填充，容器 121 曾被纯矢量兜底
         # 误判整体烙成快照（2026-12-05 维修工程师信息卡片实测）
         if any(f.get('visible') is not False and f.get('type') != 'SOLID'
@@ -185,7 +185,7 @@ def has_text_or_solid(nodes, kids, nid, depth=0):
 
 
 def build_icon_sets(nodes):
-    """合并容器判定（与 rebuild.jsx 保持一致）：
+    """合并容器判定（与 rebuild-ps.jsx 保持一致）：
     ① keep/保留 豁免；② icon/bg/图标/背景 强制合并；③ 纯矢量容器兜底。
     返回 (icon_root, skip_icon_desc)。"""
     by_id = {n['id']: n for n in nodes}

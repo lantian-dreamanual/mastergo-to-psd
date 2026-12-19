@@ -14,9 +14,15 @@ var PLACE_BASELINE = true; // 是否置入整页基准图供目视比对
 var STOP_ON_ERROR = false; // 单节点失败时 false 跳过继续（失败清单写入进度文件），true 立即中断
 var NODE_RANGE_START = 0; // 只重建 [START, END] 区间的节点，全量重建保持 0 和大数即可
 var NODE_RANGE_END = 999999;
-var PROGRESS_PATH = '/tmp/mg_rebuild_progress.txt';
+var SCRIPT_DIR = File($.fileName).parent;
+var OUT_ROOT = new Folder(SCRIPT_DIR.fsName + '/outputs');
+var PROGRESS_PATH = OUT_ROOT.fsName + '/rebuild-ps.log';
 var IMG_ROOT = null; // 解压目录下的 padded/ 绝对路径（整幅画布尺寸的定位图层），选中 design.json 后填充
 var DESIGN_ROOT = null; // design.json 所在目录（img/ 原始快照用）
+var IMAGE_LINK = false; // 面板“图片外链”：置入为链接智能对象，图片复制到稿件同级 img/
+var ICON_KEEP = true; // 面板“图标保留可编辑”：图标组置入整体 SVG 矢量智能对象，取消时置入位图快照
+var LINK_IMG_DIR = null; // 当前稿外链图片目录绝对路径（拆分/合并稿各自设置）
+var LINK_PREFIX = ''; // 外链图片文件名前缀（单板模式恒为空，保留以兼容置入路径）
 var CANVAS_W = 0;
 var CANVAS_H = 0;
 // 剪贴蒙版配对（placeSnapshot 收集，attachClipBases 在组层级重组后统一挂底）：
@@ -27,6 +33,7 @@ var clipExtra = {}; // 圆角容器推断裁剪（pad_layers 产出 clip-extras.
 var progressFile = null;
 function logProgress(message) {
   try {
+    if (!OUT_ROOT.exists) OUT_ROOT.create();
     if (!progressFile) progressFile = new File(PROGRESS_PATH);
     progressFile.encoding = 'UTF-8';
     progressFile.open('a');
@@ -117,18 +124,41 @@ app.displayDialogs = DialogModes.NO;
 var savedUnits = app.preferences.rulerUnits;
 app.preferences.rulerUnits = Units.PIXELS;
 var STAGE = '启动';
+var BOARD_LABEL = '';
 
 try {
-  // 单板模式：rebuild-one.jsx 在 #include 本文件前置 MG_PICK_ONE=true，
+  // 单板模式：rebuild-ps-one.jsx 在 #include 本文件前置 MG_PICK_ONE=true，
   // 跳过自动探测直接弹文件选择框（同一套管线，2026-12-07 发布版改造）
   if (typeof MG_PICK_ONE !== 'undefined' && MG_PICK_ONE) {
     var pickedOne = File.openDialog('选择要重建画板的 design.json');
-    if (pickedOne) { STAGE = '定位画板目录'; rebuildOne(pickedOne, false); }
+    if (pickedOne) {
+      try {
+        pickedOne.encoding = 'UTF-8'; pickedOne.open('r');
+        var pdata = eval('(' + pickedOne.read() + ')'); pickedOne.close();
+        IMAGE_LINK = !!(pdata.options && pdata.options.imageLink);
+        ICON_KEEP = !(pdata.options && pdata.options.iconKeep === false);
+      } catch (ePickOpt) { IMAGE_LINK = false; ICON_KEEP = true; }
+      try {
+        if (!OUT_ROOT.exists) OUT_ROOT.create();
+        progressFile = new File(PROGRESS_PATH);
+        progressFile.encoding = 'UTF-8';
+        progressFile.open('w');
+        progressFile.close();
+      } catch (eResetOne) { /* 不阻断 */ }
+      STAGE = '定位画板目录';
+      var oneSummary = rebuildOne(pickedOne, false);
+      alert('重建完成\n' + oneSummary);
+    }
   } else {
     run();
   }
 } catch (err) {
-  alert('重建失败（阶段：' + STAGE + '）：' + err.message);
+  var failMsg = '重建失败（阶段：' + STAGE + (BOARD_LABEL ? '，画板：' + BOARD_LABEL : '') + '）\n' + err.message;
+  if (!/[\u4e00-\u9fa5]/.test(String(err.message))) failMsg += '（Photoshop 原始错误，完整记录见日志文件）';
+  if (typeof err.line !== 'undefined') failMsg += '\n脚本行号：' + err.line;
+  failMsg += '\n详细日志：' + PROGRESS_PATH;
+  try { logProgress('FATAL [' + STAGE + '] ' + BOARD_LABEL + ' ' + err.message); } catch (eLog) { /* 不阻断 */ }
+  alert(failMsg);
 } finally {
   app.preferences.rulerUnits = savedUnits;
   app.displayDialogs = DialogModes.ALL;
@@ -137,6 +167,7 @@ try {
 function run() {
   // 进度文件每轮重置：只保留本轮轨迹（此前跨轮追加，需按 'node 1/N' 截取）
   try {
+    if (!OUT_ROOT.exists) OUT_ROOT.create();
     progressFile = new File(PROGRESS_PATH);
     progressFile.encoding = 'UTF-8';
     progressFile.open('w');
@@ -154,16 +185,39 @@ function run() {
   }
   var multi = jsonFiles.length > 1;
   var summaryLines = [];
+
+  // 一次导出共用同一组面板开关；单板入口恒为独立文件
+  var imageLink = false;
+  var iconKeep = true;
+  try {
+    var firstJf = jsonFiles[0];
+    firstJf.encoding = 'UTF-8'; firstJf.open('r');
+    var firstTxt = firstJf.read(); firstJf.close();
+    var firstData = eval('(' + firstTxt + ')');
+    imageLink = !!(firstData.options && firstData.options.imageLink);
+    iconKeep = !(firstData.options && firstData.options.iconKeep === false);
+  } catch (eOpt) { imageLink = false; iconKeep = true; }
+  IMAGE_LINK = imageLink;
+  ICON_KEEP = iconKeep;
+  logProgress('OPTIONS imageLink=' + imageLink + ' iconKeep=' + iconKeep);
+
+  var failCount = 0;
   for (var ai = 0; ai < jsonFiles.length; ai++) {
     if (multi) logProgress('=== 画板 ' + (ai + 1) + '/' + jsonFiles.length + ' ===');
+    BOARD_LABEL = '';
     try {
       summaryLines.push(rebuildOne(jsonFiles[ai], multi));
     } catch (eBoard) {
+      failCount++;
       logProgress('BOARD-FAIL ' + jsonFiles[ai].fsName + ' ' + eBoard.message);
-      summaryLines.push('✗ ' + jsonFiles[ai].parent.name + '：' + eBoard.message);
+      var failName = jsonFiles[ai].parent.name;
+      try { failName = decodeURIComponent(failName); } catch (eDec) { /* 保留原值 */ }
+      summaryLines.push('✗ ' + failName + '：' + eBoard.message);
     }
   }
-  alert('重建完成（' + jsonFiles.length + ' 个画板）\n' + summaryLines.join('\n'));
+  var doneText = '重建完成（' + jsonFiles.length + ' 个画板' + (failCount ? '，' + failCount + ' 个失败' : '') + '）\n' + summaryLines.join('\n');
+  if (failCount) doneText += '\n\n详细日志：' + PROGRESS_PATH;
+  alert(doneText);
 }
 
 // 画板发现：扁平 design/design.json 优先；否则收集 design/*/design.json
@@ -198,15 +252,6 @@ function rebuildOne(jsonFile, multi) {
   var text = jsonFile.read();
   jsonFile.close();
 
-  // IMG_ROOT 落盘，供探针脚本读取（形状创建诊断用）
-  (function () {
-    var rf = new File('/tmp/mg_img_root.txt');
-    rf.encoding = 'UTF-8';
-    rf.open('w');
-    rf.write(IMG_ROOT);
-    rf.close();
-  })();
-
   STAGE = '解析 JSON';
   var data;
   try {
@@ -216,10 +261,35 @@ function rebuildOne(jsonFile, multi) {
   }
 
   var page = data.page || { name: 'MasterGo', width: 0, height: 0 };
+  BOARD_LABEL = page.name || '';
+  STAGE = '检查画板尺寸';
+  if (!(page.width > 0) || !(page.height > 0)) {
+    throw new Error('画板尺寸异常（' + page.width + '×' + page.height + ' px），design.json 可能不完整，请重新导出。');
+  }
+  if (page.width > 300000 || page.height > 300000) {
+    throw new Error('画板尺寸 ' + Math.round(page.width) + '×' + Math.round(page.height) + ' px 超出 Photoshop 文档上限（单边 300000 px）。请缩小画板后重新导出。');
+  }
   var width = Math.max(1, Math.round(page.width));
   var height = Math.max(1, Math.round(page.height));
   CANVAS_W = width;
   CANVAS_H = height;
+
+  // 图片外链：确定本稿输出目录 <稿名>/img/，placeFull 置入前必须就绪。
+  var linkStem = '';
+  var outSub = null;
+  if (IMAGE_LINK) {
+    if (!OUT_ROOT.exists) OUT_ROOT.create();
+    linkStem = sanitizeFileName(page.name || 'MasterGo');
+    outSub = new Folder(OUT_ROOT.fsName + '/' + linkStem);
+    if (!outSub.exists) outSub.create();
+    LINK_IMG_DIR = outSub.fsName + '/img';
+    var linkDir = new Folder(LINK_IMG_DIR);
+    if (!linkDir.exists) linkDir.create();
+    LINK_PREFIX = '';
+  } else {
+    LINK_IMG_DIR = null;
+    LINK_PREFIX = '';
+  }
 
   // 覆盖率清单（pad_layers.js 生成）：{cov: 不透明占比, fill: 填充真实性
   // 得分}。JSON 填充与实际渲染存在不符（卡片真渲染、胶囊没渲染），基准图
@@ -332,20 +402,21 @@ function rebuildOne(jsonFile, multi) {
     }
   }
 
-  // 预处理：非纯色填充容器（渐变/图片填充）的后代。这类容器的背景无法
-  // 用形状重建，只能置入整幅快照，快照已含全部子内容，后代重建即重复。
+  // 预处理：快照填充容器（图片或非线性的渐变）的后代。这类容器的背景
+  // 无法用形状层重建，只能置入整幅快照，快照已含全部子内容，后代重建即重复。
+  // 线性渐变容器不在此列：走形状通道（渐变形状层 + 子节点各自重建）。
   var skipSubtree = {};
   for (var nr = 0; nr < nodes.length; nr++) {
     var n1 = nodes[nr];
     if (n1.type !== 'GROUP' && n1.type !== 'FRAME' && n1.type !== 'INSTANCE') continue;
     var fills1 = n1.fills || [];
-    var hasVis = false, allSolid = true;
+    var hasVis = false;
     for (var nf = 0; nf < fills1.length; nf++) {
       if (fills1[nf].visible === false) continue;
       hasVis = true;
-      if (fills1[nf].type !== 'SOLID') allSolid = false;
+      break;
     }
-    if (!hasVis || allSolid) continue;
+    if (!hasVis || allFillsVector(n1)) continue;
     for (var ns = 0; ns < nodes.length; ns++) {
       var cur3 = nodes[ns].parentId ? byId[nodes[ns].parentId] : null;
       var guard4 = 0;
@@ -357,9 +428,9 @@ function rebuildOne(jsonFile, multi) {
     }
   }
 
-  // 预处理：合并容器。三类合并（2026-12-05 与用户定稿）：
-  // ① keep/保留 豁免（优先级最高）；② icon/bg/图标/背景 强制合并；
-  // ③ 纯矢量容器兜底（后代无文字、无实心矩形/椭圆，与尺寸无关）。
+  // 预处理：合并容器。两类合并：
+  // ① icon-/bg- 前缀强制合并（bgKeep 开启时 bg 豁免）；
+  // ② 纯矢量容器兜底（后代无文字、无实心矩形/椭圆，与尺寸无关）。
   // 命中的容器自身置入一张快照（智能对象层），后代不拆层。外层优先。
   var iconRoot = {};
   var skipIconDesc = {};
@@ -396,15 +467,15 @@ function rebuildOne(jsonFile, multi) {
     return false;
   }
 
+  var bgKeep = !!(data.options && data.options.bgKeep);
   for (var nt = 0; nt < nodes.length; nt++) {
     var n2 = nodes[nt];
     if (n2.type !== 'GROUP' && n2.type !== 'FRAME' && n2.type !== 'INSTANCE') continue;
-    if (isKeepName(n2.name)) continue;
-    var wantMerge = isMergeName(n2.name) ||
+    var wantMerge = mergeForced(n2.name, bgKeep) ||
       (!hasTextOrSolid(n2.id, 0) && kidsMap[n2.id] && kidsMap[n2.id].length > 0);
     if (!wantMerge) continue;
     if (skipIconDesc[n2.id]) continue; // 已被外层合并容器吞并
-    if (!n2.imagePath) continue; // 快照缺失时不能吞并后代（否则图标整体消失）
+    if (!n2.imagePath && !(ICON_KEEP && n2.vectorSvg)) continue; // 快照与 SVG 均缺失时不能吞并后代（否则图标整体消失）
     iconRoot[n2.id] = true;
     for (var nu = 0; nu < nodes.length; nu++) {
       if (nu === nt) continue;
@@ -509,16 +580,9 @@ function rebuildOne(jsonFile, multi) {
     }
   }
 
-  STAGE = '自动保存 PSD';
-  // 保存到 design 同级目录（photoshop/），文件名 = 画板名，免手动保存。
-  // 直接 saveAs（PS 2026 ExtendScript 无 PSDSaveOptions 构造函数实测），
-  // 扩展名 .psd 即存为 PSD 格式
-  var psdDir = new Folder(DESIGN_ROOT).parent;
-  var psdFile = new File(psdDir.fsName + '/' + sanitizeFileName(page.name || 'MasterGo') + '.psd');
-  doc.saveAs(psdFile);
-  logProgress('PSD ' + psdFile.fsName);
-
   STAGE = '写字体清单';
+  var psdDir = OUT_ROOT;
+  if (!psdDir.exists) psdDir.create();
   // 清单失败不阻断：PSD/快照照常产出
   try {
     writeFontManifest(nodes, page, psdDir, width, height);
@@ -526,15 +590,26 @@ function rebuildOne(jsonFile, multi) {
     logProgress('FONT-MANIFEST-FAIL ' + eFont.message);
   }
 
+  STAGE = '自动保存 PSD';
+  // 保存到解压目录的 outputs/，文件名 = 画板名，免手动保存。
+  // 直接 saveAs（PS 2026 ExtendScript 无 PSDSaveOptions 构造函数实测），
+  // 扩展名 .psd 即存为 PSD 格式
+  // 外链保存到 outputs/<稿名>/<稿名>.psd（图片在同级 img/）
+  var psdFile = IMAGE_LINK
+    ? new File(outSub.fsName + '/' + linkStem + '.psd')
+    : new File(psdDir.fsName + '/' + sanitizeFileName(page.name || 'MasterGo') + '.psd');
+  doc.saveAs(psdFile);
+  logProgress('PSD ' + psdFile.fsName);
+
   STAGE = '导出校验快照';
   var suffix = multi ? '_' + sanitizeFileName(page.name || 'artboard') : '';
-  var verify = runVerify(doc, suffix);
+  var verify = '';
+  try { verify = runVerify(doc, suffix); } catch (eVerify) { verify = 'VERIFY-FAIL ' + eVerify.message; }
   logProgress(verify);
 
-  var summary = '✓ ' + (page.name || 'MasterGo') + '：' + psdFile.fsName +
-    '（失败节点 ' + failures.length + ' 个）';
+  var summary = '✓ ' + (page.name || 'MasterGo') + '：' + psdFile.fsName;
   if (failures.length) {
-    summary += '\n  ' + failures.slice(0, 3).join('\n  ');
+    summary += '（' + failures.length + ' 个节点失败）\n  ' + failures.slice(0, 3).join('\n  ');
   }
   logProgress('done' + (failures.length ? ' , ' + failures.length + ' failed' : ''));
   if (failures.length) {
@@ -556,8 +631,8 @@ function sanitizeFileName(name) {
 }
 
 // 内置校验（原 verify-doc.jsx 逻辑）：隐藏基准图 → 存快照 → 图层 dump。
-// 批量模式下快照/dump 文件名带画板名后缀（避免逐板覆盖），单画板沿用
-// 固定路径（/tmp/mg_doc_snapshot.png、/tmp/mg_layers_dump.txt）。
+// 批量模式下快照/dump 文件名带画板名后缀（避免逐板覆盖）；均写系统临时目录
+//（Folder.temp），不依赖 /tmp。诊断失败不阻断已保存的 .psd。
 function runVerify(doc, suffix) {
   var out = [];
   out.push('DOC ' + doc.width + 'x' + doc.height);
@@ -578,25 +653,36 @@ function runVerify(doc, suffix) {
   out.push('LAYERSRC ' + layerSrc);
 
   // 隐藏基准图后存快照，再还原可见性
+  var tmpDir = Folder.temp;
   var baseline = findLayer(topLayers, '__BASELINE__');
   var baselineWasVisible = false;
   if (baseline) {
     baselineWasVisible = baseline.visible;
     baseline.visible = false;
   }
-  var snap = new File('/tmp/mg_doc_snapshot' + (suffix || '') + '.png');
-  doc.saveAs(snap, new PNGSaveOptions(), true, Extension.LOWERCASE);
-  out.push('SNAPSHOT saved ' + snap.fsName);
+  var snap = new File(tmpDir.fsName + '/mg_doc_snapshot' + (suffix || '') + '.png');
+  try {
+    doc.saveAs(snap, new PNGSaveOptions(), true, Extension.LOWERCASE);
+    out.push('SNAPSHOT saved ' + snap.fsName);
+  } catch (eSnap) {
+    out.push('SNAPSHOT-FAIL ' + eSnap.message);
+  }
   if (baseline) baseline.visible = baselineWasVisible;
 
-  dumpSet(topLayers, 0, out);
+  try {
+    dumpSet(topLayers, 0, out);
+  } catch (eDump) {
+    out.push('DUMP-FAIL ' + eDump.message);
+  }
 
-  var dump = new File('/tmp/mg_layers_dump' + (suffix || '') + '.txt');
-  dump.encoding = 'UTF-8';
-  dump.open('w');
-  dump.write(out.join('\n'));
-  dump.close();
-  return '快照已存 ' + snap.fsName + '，dump ' + out.length + ' 行';
+  var dump = new File(tmpDir.fsName + '/mg_layers_dump' + (suffix || '') + '.txt');
+  try {
+    dump.encoding = 'UTF-8';
+    dump.open('w');
+    dump.write(out.join('\n'));
+    dump.close();
+  } catch (eDumpW) { /* 诊断文件写失败不阻断 */ }
+  return '快照 ' + snap.fsName + '，dump ' + out.length + ' 行';
 }
 
 function childLayers(container) {
@@ -658,51 +744,23 @@ function findLayer(set, name) {
 }
 
 // ===== 合并容器命名判定（与 plugin/main.js 保持一致）=====
-// ASCII 关键词按 -_ / 空格 . 分词后整词比对（tuicon/keeping 不误伤）；
-// 中文关键词按子串匹配（中文命名习惯不加分隔符）。
-// 关键词：合并 = icon/bg/图标/背景；豁免 = keep/保留（优先级最高）。
-// 豁免优先于合并：icon-keep 即逐层保留。
-function splitNameTokens(name) {
-  var s = String(name || '');
-  var out = [];
-  var cur = '';
-  for (var it = 0; it < s.length; it++) {
-    var ch = s.charAt(it);
-    if (ch === '-' || ch === '_' || ch === ' ' || ch === '/' || ch === '.') {
-      if (cur) { out.push(cur); cur = ''; }
-    } else {
-      cur += ch;
-    }
-  }
-  if (cur) out.push(cur);
-  return out;
+// icon/bg 只认 icon-/icon_、bg-/bg_ 前缀（不区分大小写）。
+function hasNamePrefix(name, word) {
+  var s = String(name || '').toLowerCase();
+  return s.indexOf(word + '-') === 0 || s.indexOf(word + '_') === 0;
 }
 
-function hasAsciiWord(name, words) {
-  var toks = splitNameTokens(name);
-  for (var iw = 0; iw < toks.length; iw++) {
-    var t = toks[iw].toLowerCase();
-    for (var jw = 0; jw < words.length; jw++) {
-      if (t === words[jw]) return true;
-    }
-  }
-  return false;
+// 强制合并：名字以 icon-/icon_ 或 bg-/bg_ 开头
+// bgKeep 开启时，bg 前缀容器不再强制合并为位图。
+// icon 前缀容器始终作为一个整体图层：ICON_KEEP 开启且有整体 SVG 时置入矢量智能对象，
+// 否则置入位图快照（见 buildNode 的 iconRoot 分支）。
+function isBgMergeName(name) {
+  return hasNamePrefix(name, 'bg');
 }
-
-function hasCjkKey(name, keys) {
-  var s = String(name || '');
-  for (var ic = 0; ic < keys.length; ic++) {
-    if (s.indexOf(keys[ic]) >= 0) return true;
-  }
-  return false;
-}
-
-function isKeepName(name) {
-  return hasAsciiWord(name, ['keep']) || hasCjkKey(name, ['保留']);
-}
-
-function isMergeName(name) {
-  return hasAsciiWord(name, ['icon', 'bg']) || hasCjkKey(name, ['图标', '背景']);
+function mergeForced(name, bgKeep) {
+  if (hasNamePrefix(name, 'icon')) return true;
+  if (bgKeep && isBgMergeName(name)) return false;
+  return isBgMergeName(name);
 }
 
 // ===== 图层组层级重组（平铺建层之后的后处理 pass）=====
@@ -784,7 +842,7 @@ function restructureGroups(doc, nodes, byId, kidsMap, madeByNode, skipBool, skip
         nd.visible !== false &&
         !(skipHidden && skipHidden[nd.id]) &&
         !iconRoot[nd.id] && !maskRoot[nd.id] && !decorRoot[nd.id] &&
-        !(hasVisibleFill(nd) && !allFillsSolid(nd)) && // 非纯色填充 → 整容器快照
+        !(hasVisibleFill(nd) && !allFillsVector(nd)) && // 快照填充容器不建组
         (madeCount[nd.id] || 0) > (madeByNode[nd.id] ? 1 : 0)) {
       var parentSet = null;
       var ancNode = targetContainer(byId, setByNode, nd);
@@ -866,9 +924,10 @@ function buildNode(doc, node, idx, skipBool, skipDecor, decorRoot, skipHidden, s
     layer = placeSnapshot(doc, node, idx, node.name);
     if (!layer) return null;
   } else if (iconRoot && node.id && iconRoot[node.id]) {
-    // 合并容器：置入快照（智能对象，双击可回看原图），
+    // 合并容器：iconKeep 开启且有整体 SVG 时置入矢量智能对象，否则置入位图快照；
     // 后代已在 skipIconDesc 跳过。快照即地面真值，不走填充闸门
-    layer = placeSnapshot(doc, node, idx, node.name);
+    if (ICON_KEEP && node.vectorSvg) layer = placeSvgSmart(doc, node, node.name);
+    if (!layer) layer = placeSnapshot(doc, node, idx, node.name);
     if (!layer) return null;
   } else if (maskRoot && node.id && maskRoot[node.id]) {
     // 蒙版容器：直接子节点含 isMask → 容器快照已由 MasterGo 渲染器
@@ -880,7 +939,8 @@ function buildNode(doc, node, idx, skipBool, skipDecor, decorRoot, skipHidden, s
     // 容器：无可见填充且无可见描边 → 子节点承担渲染，跳过快照；填充全为
     // SOLID → 圆角矩形形状层（可编辑），子节点各自渲染，不再置入整幅快照
     // （快照会连文字/图标一起烙进去，与子层重复，"已完成"文字双份实测）；
-    // 含非 SOLID 填充 → 快照垫底，后代已在 skipSubtree 里跳过。
+    // 线性渐变填充 → 同样走形状通道（渐变形状层 + 子节点各自重建）；
+    // 图片/非线性渐变填充 → 快照垫底，后代已在 skipSubtree 里跳过。
     // 无填充但有描边 → 仅描边形状层（容器108 胶囊：fill 隐藏、渐变描边可见，
     // 2026-12-07 搜索2 实测）
     if (!hasVisibleFill(node) && !hasVisibleStroke(node)) return null;
@@ -904,8 +964,13 @@ function buildNode(doc, node, idx, skipBool, skipDecor, decorRoot, skipHidden, s
     } else if (!hasVisibleFill(node) && hasVisibleStroke(node)) {
       // 仅描边容器（fill 隐藏）：走同一条形状通道，fillEnabled=false
       layer = buildSolidShape(doc, node, box, idx, cornerRadiusOf(node), true);
+    } else if (hasVisibleFill(node) && allFillsVector(node)) {
+      // 线性渐变容器（如搜索按钮胶囊 FRAME）：与纯色容器一样走形状通道，
+      // 渐变填充由 mgGradCore 重建，子节点各自渲染（文字可编辑）
+      layer = buildSolidShape(doc, node, box, idx, cornerRadiusOf(node), true);
+      shapeFillOpacity = firstFillOpacity(node);
     } else {
-      // 含非 SOLID 填充：快照垫底（后代已在 skipSubtree 里跳过）
+      // 图片/非线性渐变填充：快照垫底（后代已在 skipSubtree 里跳过）
       layer = placeSnapshot(doc, node, idx, node.name);
       if (!layer) return null;
     }
@@ -956,6 +1021,19 @@ function allFillsSolid(node) {
     if (fills[i].visible === false) continue;
     any = true;
     if (fills[i].type !== 'SOLID') return false;
+  }
+  return any;
+}
+
+// 可见填充全为形状通道可还原的类型（SOLID 或线性渐变）：
+// 渐变容器与纯色容器同样走形状层 + 子层各自重建，不再整组置入快照。
+function allFillsVector(node) {
+  var fills = node.fills || [];
+  var any = false;
+  for (var i = 0; i < fills.length; i++) {
+    if (fills[i].visible === false) continue;
+    any = true;
+    if (fills[i].type !== 'SOLID' && fills[i].type !== 'GRADIENT_LINEAR') return false;
   }
   return any;
 }
@@ -1014,9 +1092,12 @@ function buildText(doc, node, box) {
 
   var layer = doc.artLayers.add();
   layer.name = node.name;
+  // 先设 kind=TEXT 再写 contents：探针 T1/P1 实测在干净文档成功；只写
+  // contents 不设 kind 会报「该图层不是文本图层」（探针 T2）。
   layer.kind = LayerKind.TEXT;
-
   var ti = layer.textItem;
+  ti.contents = toPsNewlines(chars);
+
   ti.kind = TextType.PARAGRAPHTEXT;
   ti.width = Math.max(1, Math.round(box.width));
   ti.height = Math.max(1, Math.round(box.height));
@@ -1035,7 +1116,6 @@ function buildText(doc, node, box) {
   ti.leading = leading;
   ti.color = solidColor(color);
   ti.justification = textJustification(node.text.textAlignHorizontal);
-  ti.contents = toPsNewlines(chars);
 
   if (chars && !ti.contents) {
     throw new Error('文字写入失败：内容为空');
@@ -1648,14 +1728,44 @@ function descBounds() {
   };
 }
 
-function placeFull(doc, file, name) {
+// 二进制复制图片到外链目录（File.copy 对中文目标路径不可靠，BINARY 读写已验证）
+function copyBinary(src, dst) {
+  try {
+    src.encoding = 'BINARY'; src.open('r');
+    var bytes = src.read(); src.close();
+    if (!bytes || bytes.length < 1) return false;
+    dst.encoding = 'BINARY'; dst.open('w');
+    dst.write(bytes); dst.close();
+    return dst.exists && dst.length > 0;
+  } catch (e) {
+    logProgress('COPY-FAIL ' + src.fsName + ' -> ' + dst.fsName + ' ' + e.message);
+    return false;
+  }
+}
+
+function placeFull(doc, file, name, noLink) {
   // 置入整幅画布尺寸的 pad 图：内容已按正确像素位置合成在图内，
   // Plc 以 100% 置入且画布中心=图像中心，天然对齐。
   // 刻意不做任何缩放/平移/边界读取——PS 2026 上智能对象的边界读取
   // 会返回未提交的旧值（快照逐像素对比实测），靠它修正反而引入错位。
+  // 图片外链：复制图片到稿件同级 img/，置入副本并标记 linked=true；
+  // 默认（内置）：原样置入并嵌入（QCSa，无 linked）。noLink 强制嵌入（图标 SVG 用）。
+  var placeFile = file;
+  var isLinked = false;
+  if (!noLink && IMAGE_LINK && LINK_IMG_DIR && file && file.exists) {
+    var dst = new File(LINK_IMG_DIR + '/' + LINK_PREFIX + file.name);
+    if (!dst.exists && copyBinary(file, dst)) {
+      placeFile = dst;
+      isLinked = true;
+      logProgress('IMGLINK ' + file.name + ' -> ' + dst.fsName);
+    } else {
+      logProgress('IMGLINK-FAIL ' + file.name + '，改为嵌入置入');
+    }
+  }
   var desc = new ActionDescriptor();
-  desc.putPath(charIDToTypeID('null'), file);
+  desc.putPath(charIDToTypeID('null'), placeFile);
   desc.putEnumerated(charIDToTypeID('FTcs'), charIDToTypeID('QCSt'), charIDToTypeID('QCSa'));
+  if (isLinked) desc.putBoolean(stringIDToTypeID('linked'), true);
   var offset = new ActionDescriptor();
   offset.putUnitDouble(charIDToTypeID('Hrzn'), charIDToTypeID('#Pxl'), 0);
   offset.putUnitDouble(charIDToTypeID('Vrtc'), charIDToTypeID('#Pxl'), 0);
@@ -1664,6 +1774,30 @@ function placeFull(doc, file, name) {
 
   var layer = doc.activeLayer;
   layer.name = name;
+  return layer;
+}
+
+// 图标矢量智能对象：把插件导出的整体图标 SVG（node.vectorSvg，相对 DESIGN_ROOT）
+// 置入为嵌入智能对象，按节点 bbox 中心平移到画布对应位置。Plc 以 100% 居中置入，
+// 与 placeTight 同款数学定位（不读智能对象边界）；SVG 体积小且保持矢量，恒嵌入，
+// 不随“图片外链”外置。
+function placeSvgSmart(doc, node, name) {
+  if (!node.vectorSvg || !DESIGN_ROOT) return null;
+  var svgFile = new File(DESIGN_ROOT + '/' + node.vectorSvg);
+  if (!svgFile.exists) return null;
+  var box = node.absoluteBoundingBox;
+  if (!box || box.width <= 0 || box.height <= 0) return null;
+  var layer = placeFull(doc, svgFile, name, true);
+  // SVG 固有尺寸 = 节点 bbox；超画布时 Plc 自动缩到画布内，规则同 placeTight
+  var fit = Math.min(CANVAS_W / box.width, CANVAS_H / box.height, 1);
+  if (fit < 1) {
+    logProgress('SVG-ICON-FIT ' + name + ' fit=' + fit.toFixed(4));
+    layer.resize(100 / fit, 100 / fit, AnchorPosition.MIDDLECENTER);
+  }
+  var dx = (box.x + box.width / 2) - CANVAS_W / 2;
+  var dy = (box.y + box.height / 2) - CANVAS_H / 2;
+  if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) layer.translate(dx, dy);
+  logProgress('SVG-ICON ' + name + ' ' + node.vectorSvg);
   return layer;
 }
 

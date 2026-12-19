@@ -1,5 +1,5 @@
 // pad_layers.js — 把每层 PNG 合成到整幅画布尺寸的透明图上，位置取 renderBounds/bbox
-// 产出 <画板目录>/padded/NN.png，供 rebuild.jsx 直接 Plc（零缩放零平移）
+// 产出 <画板目录>/padded/NN.png，供 rebuild-ps.jsx 直接 Plc（零缩放零平移）
 // 入口：参数目录自身含 design.json → 单画板模式；否则遍历一级子目录中
 // 含 design.json 的目录（多画板批量，每个画板独立 padded/ 与 manifest）
 const fs = require('fs');

@@ -2,11 +2,11 @@ mg.showUI(__html__, { width: 420, height: 640 });
 
 mg.ui.onmessage = function (msg) {
   if (msg && msg.type === 'export') {
-    runExport(msg.scope, !!msg.genL);
+    runExport(msg.scope, !!msg.genL, msg.iconKeep !== false, !!msg.bgKeep);
   }
 };
 
-async function runExport(scope, genL) {
+async function runExport(scope, genL, iconKeep, bgKeep) {
   try {
     var page = mg.document.currentPage;
     var frames = findFrames(page, scope);
@@ -14,7 +14,7 @@ async function runExport(scope, genL) {
     if (!frames.length) {
       post({
         type: 'error',
-        message: '未找到画板。请选中画板、组件或画板内的图层，再运行插件。'
+        message: '未找到可导出的画板。请选中画板、组件或画板内的图层。'
       });
       return;
     }
@@ -26,7 +26,7 @@ async function runExport(scope, genL) {
       var frame = frames[fi];
       var frameBox = frame.absoluteBoundingBox;
       if (!frameBox) {
-        post({ type: 'status', message: '画板「' + (frame.name || fi) + '」没有 absoluteBoundingBox，跳过' });
+        post({ type: 'status', message: '画板「' + (frame.name || fi) + '」缺少尺寸信息，已跳过' });
         continue;
       }
 
@@ -71,15 +71,25 @@ async function runExport(scope, genL) {
         });
       }
       // 失败收集：逐节点导出失败/空快照不再静默，画板级汇总后在 UI 展示
-      //（与 rebuild.jsx NODE-FAIL 日志风格对齐）
+      //（与 rebuild-ps.jsx NODE-FAIL 日志风格对齐）
       var warnings = [];
       var children = frame.children ? frame.children.slice() : [];
       for (var i = 0; i < children.length; i++) {
         await collect(children[i], null, nodes, images, origin, false, warnings);
       }
 
-      // 合并容器（图标/背景）后代 PNG 裁剪：与 rebuild.jsx 的合并规则保持一致
-      trimMergedDescendants(nodes, images);
+      // 合并容器（图标/背景）后代 PNG 裁剪：与重建脚本的合并规则保持一致
+      var merged = trimMergedDescendants(nodes, images, bgKeep, iconKeep);
+
+      // 矢量 SVG：图标命名组导整体 SVG 供 PS 智能对象，独立矢量节点导 SVG 供 AI 逐层重建
+      var svgStat = await collectVectorSvgs(frame, nodes, merged, warnings, bgKeep, iconKeep);
+      if (svgStat.ok || svgStat.fail) {
+        post({
+          type: 'status',
+          message: '画板“' + (frame.name || '未命名') + '”矢量 SVG：成功 ' + svgStat.ok +
+            '，失败 ' + svgStat.fail + '，' + Math.round(svgStat.bytes / 1024) + 'KB'
+        });
+      }
 
       // 容器裁剪：clipsContent 祖先与节点渲染矩形求交，写 clippedBounds
       var clippedCount = computeClippedBounds(nodes);
@@ -113,12 +123,6 @@ async function runExport(scope, genL) {
 
     if (artboards.length) {
       post({ type: 'result', artboards: artboards, genL: genL });
-      if (artboards.length > 1) {
-        post({
-          type: 'status',
-          message: '共导出 ' + artboards.length + ' 个画板'
-        });
-      }
     }
   } catch (err) {
     post({ type: 'error', message: String((err && err.message) || err) });
@@ -127,24 +131,40 @@ async function runExport(scope, genL) {
 
 function findFrames(page, scope) {
   var result = [];
-  var candidates = [];
-  var allowLoose = false;
-
   if (scope === 'page') {
-    // 页面范围只收顶层画板，画布上散放的组件/编组不纳入
-    candidates = page.children.slice();
-  } else {
-    candidates = page.selection.slice();
-    allowLoose = true;
+    // 区域只是组织容器，不能作为导出对象：穿透区域收集其中的画板
+    collectFramesDeep(page.children, result);
+    return result;
   }
-
-  for (var i = 0; i < candidates.length; i++) {
-    var frame = nearestFrame(candidates[i], allowLoose);
+  var selection = page.selection.slice();
+  for (var i = 0; i < selection.length; i++) {
+    var node = selection[i];
+    if (node.type === 'SECTION') {
+      if (node.children) collectFramesDeep(node.children, result);
+      continue;
+    }
+    var frame = nearestFrame(node, true);
     if (frame && result.indexOf(frame) < 0) {
       result.push(frame);
     }
   }
   return result;
+}
+
+// 递归收集画板：画板命中后不再向下（其子画板属于内部结构），
+// 区域（可嵌套）继续展开，画布上散放的组件/编组/图层不纳入
+function collectFramesDeep(list, out) {
+  if (!list) return;
+  for (var i = 0; i < list.length; i++) {
+    var node = list[i];
+    if (isFrame(node)) {
+      if (out.indexOf(node) < 0) out.push(node);
+      continue;
+    }
+    if (node.type === 'SECTION') {
+      collectFramesDeep(node.children, out);
+    }
+  }
 }
 
 function nearestFrame(node, allowLoose) {
@@ -253,7 +273,7 @@ async function collect(node, parentId, nodes, images, origin, inheritedSkip, war
     } else {
       // 可见节点导不出快照（零尺寸 bbox 等）：记录警告，rebuild 端按
       // imagePath=null 走矢量重建路径
-      warnings.push('节点「' + item.name + '」（' + item.type + '）快照导出为空');
+      warnings.push('节点「' + item.name + '」（' + item.type + '）快照导出为空：重建后该节点可能缺失');
     }
   }
   item.effects = serializeEffects(node.effects);
@@ -268,58 +288,35 @@ async function collect(node, parentId, nodes, images, origin, inheritedSkip, war
   }
 }
 
-// ===== 合并容器命名判定（与 rebuild.jsx 保持一致）=====
-// ASCII 关键词按 -_ / 空格 . 分词后整词比对（tuicon/keeping 不误伤）；
-// 中文关键词按子串匹配（中文命名习惯不加分隔符）
-function splitNameTokens(name) {
-  var s = String(name || '');
-  var out = [];
-  var cur = '';
-  for (var i = 0; i < s.length; i++) {
-    var ch = s.charAt(i);
-    if (ch === '-' || ch === '_' || ch === ' ' || ch === '/' || ch === '.') {
-      if (cur) { out.push(cur); cur = ''; }
-    } else {
-      cur += ch;
-    }
-  }
-  if (cur) out.push(cur);
-  return out;
+// ===== 合并容器命名判定（与重建脚本保持一致）=====
+// icon/bg 只认 icon-/icon_、bg-/bg_ 前缀（不区分大小写）。
+function hasNamePrefix(name, word) {
+  var s = String(name || '').toLowerCase();
+  return s.indexOf(word + '-') === 0 || s.indexOf(word + '_') === 0;
 }
 
-function hasAsciiWord(name, words) {
-  var toks = splitNameTokens(name);
-  for (var i = 0; i < toks.length; i++) {
-    var t = toks[i].toLowerCase();
-    for (var j = 0; j < words.length; j++) {
-      if (t === words[j]) return true;
-    }
-  }
-  return false;
-}
-
-function hasCjkKey(name, keys) {
-  var s = String(name || '');
-  for (var i = 0; i < keys.length; i++) {
-    if (s.indexOf(keys[i]) >= 0) return true;
-  }
-  return false;
-}
-
-// 豁免：名字含 keep/保留 → 强制不合并（优先级最高，icon-keep 即逐层保留）
-function isKeepName(name) {
-  return hasAsciiWord(name, ['keep']) || hasCjkKey(name, ['保留']);
-}
-
-// 强制合并：名字含 icon/bg（整词）或 图标/背景（子串）
+// 强制合并：名字以 icon-/icon_ 或 bg-/bg_ 开头
 function isMergeName(name) {
-  return hasAsciiWord(name, ['icon', 'bg']) || hasCjkKey(name, ['图标', '背景']);
+  return hasNamePrefix(name, 'icon') || hasNamePrefix(name, 'bg');
+}
+// bgKeep/iconKeep 开启时对应前缀组不强制合并为位图，逐层输出。
+function isBgMergeName(name) {
+  return hasNamePrefix(name, 'bg');
+}
+function isIconMergeName(name) {
+  return hasNamePrefix(name, 'icon');
+}
+function mergeForced(name, bgKeep, iconKeep) {
+  // 勾选保留可编辑的前缀组不强制合并：icon 供 AI 逐层 / PS 整体 SVG，bg 逐层
+  if (iconKeep && isIconMergeName(name)) return false;
+  if (bgKeep && isBgMergeName(name)) return false;
+  return isMergeName(name);
 }
 
 // 合并容器后代 PNG 裁剪（收集完成后调用，需全局树）。
-// 合并规则：① keep/保留 豁免；② icon/bg/图标/背景 强制合并；
-// ③ 纯矢量容器兜底合并（后代无文字、无实心矩形/椭圆）。外层优先。
-function trimMergedDescendants(nodes, images) {
+// 合并规则：① icon-/bg- 前缀强制合并（iconKeep/bgKeep 开启时各自豁免）；
+// ② 纯矢量容器兜底合并（后代无文字、无实心矩形/椭圆）。外层优先。
+function trimMergedDescendants(nodes, images, bgKeep, iconKeep) {
   var byId = {};
   var kids = {};
   for (var i = 0; i < nodes.length; i++) {
@@ -358,8 +355,9 @@ function trimMergedDescendants(nodes, images) {
   for (var m = 0; m < nodes.length; m++) {
     var n = nodes[m];
     if (n.type !== 'GROUP' && n.type !== 'FRAME' && n.type !== 'INSTANCE') continue;
-    if (isKeepName(n.name)) continue;
-    var want = isMergeName(n.name) ||
+    // iconKeep 开启时图标命名组逐层保留，不进入合并（含纯矢量兜底）
+    if (iconKeep && isIconMergeName(n.name)) continue;
+    var want = mergeForced(n.name, bgKeep, iconKeep) ||
       (!hasTextOrSolid(n.id, 0) && (kids[n.id] || []).length > 0);
     if (!want) continue;
     if (mergedDesc[n.id]) continue; // 已被外层合并容器吞并
@@ -395,6 +393,109 @@ function trimMergedDescendants(nodes, images) {
     images.length = 0;
     for (var u = 0; u < kept.length; u++) images.push(kept[u]);
   }
+  return { root: mergedRoot, desc: mergedDesc };
+}
+
+// 矢量 SVG 候选：
+// ① iconKeep 开启时，图标命名容器仍保留逐层子节点，额外导整体 SVG 供 PS 置入矢量智能对象；
+// ② 独立 PEN / BOOLEAN_OPERATION 节点导出 SVG，供 AI 逐层重建（图标组内同样适用）；
+// ③ 纯矢量兜底合并容器（无开关控制，沿用现行规则）导整体 SVG 供 AI 解析成路径；
+// ④ 取消保留可编辑时图标组已合并为位图，bg 合并容器含位图，均不导 SVG。
+function svgTargets(nodes, merged, bgKeep, iconKeep) {
+  var byId = {};
+  for (var i = 0; i < nodes.length; i++) byId[nodes[i].id] = nodes[i];
+  function hasBlockedAncestor(n, allowSelfRoot) {
+    var cur = n.parentId ? byId[n.parentId] : null;
+    var guard = 0;
+    while (cur && guard++ < 200) {
+      if (!allowSelfRoot && merged.root[cur.id]) return true;
+      if (cur.visible === false || cur.isMask || cur.type === 'BOOLEAN_OPERATION') return true;
+      cur = cur.parentId ? byId[cur.parentId] : null;
+    }
+    return false;
+  }
+  var out = [];
+  for (var j = 0; j < nodes.length; j++) {
+    var n = nodes[j];
+    if (!n.visible) continue;
+    var box = n.absoluteBoundingBox;
+    if (!box || box.width <= 0 || box.height <= 0) continue;
+    if (iconKeep && isIconMergeName(n.name) &&
+        (n.type === 'GROUP' || n.type === 'FRAME' || n.type === 'INSTANCE')) {
+      if (merged.desc && merged.desc[n.id]) continue;
+      if (hasBlockedAncestor(n, true)) continue;
+      out.push(n);
+      continue;
+    }
+    if (merged.root[n.id]) {
+      if (mergeForced(n.name, bgKeep, iconKeep)) continue;
+      if (hasBlockedAncestor(n, true)) continue;
+      out.push(n);
+    } else if (n.type === 'PEN' || n.type === 'BOOLEAN_OPERATION') {
+      if (merged.desc && merged.desc[n.id]) continue;
+      if (hasBlockedAncestor(n, true)) continue;
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+function indexNodeRefs(node, map) {
+  if (!node) return;
+  map[String(node.id)] = node;
+  var kids = null;
+  try { kids = node.children; } catch (e0) { kids = null; }
+  if (kids && kids.length) {
+    for (var i = 0; i < kids.length; i++) indexNodeRefs(kids[i], map);
+  }
+}
+
+async function collectVectorSvgs(frame, nodes, merged, warnings, bgKeep, iconKeep) {
+  var stat = { ok: 0, fail: 0, bytes: 0 };
+  var targets = svgTargets(nodes, merged, bgKeep, iconKeep);
+  if (!targets.length) return stat;
+  var refs = {};
+  indexNodeRefs(frame, refs);
+  for (var i = 0; i < targets.length; i++) {
+    var n = targets[i];
+    var ref = refs[n.id];
+    if (!ref) { stat.fail++; continue; }
+    var text = null;
+    try {
+      var svg = await ref.exportAsync({ format: 'SVG' });
+      if (typeof svg === 'string') text = svg;
+      else if (svg && svg.length) text = decodeUtf8Bytes(svg);
+    } catch (e1) {
+      text = null;
+    }
+    if (text && text.length) {
+      n.vectorSvgData = text;
+      stat.ok++;
+      stat.bytes += text.length;
+    } else {
+      stat.fail++;
+    }
+  }
+  if (stat.fail) {
+    warnings.push('图标矢量 SVG 导出失败 ' + stat.fail + ' 个，这些节点仍以快照重建');
+  }
+  return stat;
+}
+
+function decodeUtf8Bytes(bytes) {
+  var s = '';
+  for (var i = 0; i < bytes.length; i++) {
+    var c = bytes[i];
+    if (c < 0x80) s += String.fromCharCode(c);
+    else if (c < 0xE0) { s += String.fromCharCode(((c & 0x1F) << 6) | (bytes[++i] & 0x3F)); }
+    else if (c < 0xF0) { s += String.fromCharCode(((c & 0x0F) << 12) | ((bytes[++i] & 0x3F) << 6) | (bytes[++i] & 0x3F)); }
+    else {
+      var cp = ((c & 0x07) << 18) | ((bytes[++i] & 0x3F) << 12) | ((bytes[++i] & 0x3F) << 6) | (bytes[++i] & 0x3F);
+      cp -= 0x10000;
+      s += String.fromCharCode(0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF));
+    }
+  }
+  return s;
 }
 
 // 容器裁剪（2026-12-05 新增）：MasterGo 的 absoluteRenderBounds 不含容器

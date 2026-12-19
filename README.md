@@ -1,51 +1,94 @@
-# MasterGo 转 PSD
+# MasterGo 转 PSD / AI
 
-把 MasterGo 设计稿转成 Photoshop 可直接编辑的 PSD。文字保留为文字图层，纯色图形保留为形状图层（圆角/描边/投影/渐变随建），混合模式、容器圆角裁剪、蒙版语义逐像素还原；复杂效果以高清快照置入。
+把 MasterGo 设计稿转成 Photoshop 可直接编辑的 .psd，或 Illustrator 可直接编辑的 .ai。文字保留为文字图层，纯色图形保留为形状图层（圆角/描边/投影/渐变随建），混合模式、容器圆角裁剪、蒙版语义逐像素还原；复杂效果以高清快照置入。
+
+Photoshop 每块画板各自产出 .psd；Illustrator 默认把全部画板合并进一个多画板 .ai，也可按面板开关改为每块画板各自产出 .ai。两条链路共用同一份 design.zip 数据。
 
 ## 使用流程（三步）
 
-1. **MasterGo 插件**：选中画板（或「当前页面全部画板」），点导出 design.zip。面板中「生成形状降级兜底图」日常无需勾选，重建出现形状缺失时勾选重新导出。
-2. **解压**：解压 design.zip，解压出的文件夹里自带 rebuild.jsx 等脚本与 design 画板数据文件夹。
-3. **Photoshop**：`文件 > 脚本 > 浏览` → 选择 `rebuild.jsx`。自动探测 `design/` 下全部画板，逐板重建并保存 PSD，日志写 `/tmp/mg_rebuild_progress.txt`。
-   - 需要重建指定的某一块画板：改用 `rebuild-one.jsx`，在弹出的文件选择框中选择该画板的 design.json（多画板导出时每个画板在 design/ 画板名文件夹下各有一份）。
+1. **MasterGo 插件**：选中画板（或“当前页面全部画板”），勾选“导出目标”（可多选，也可都不勾；都不勾时导出按钮禁用并显示“未选择导出目标”）。Photoshop（.psd）默认勾选，其下“重建失败兜底图”仅 PS 链路使用、默认不勾，仅当重建后个别形状或文字缺失时勾选；Illustrator（.ai）可加勾，其下“多画板合并为一个文件”默认勾选，勾选后全部画板存进一个多画板 .ai，不勾选则每板一份。两组“其他选项”：“图标保留可编辑”默认开，勾选后图标组逐层重建（Illustrator 保留文字层与可编辑路径，Photoshop 置入矢量智能对象），取消后合并为一张位图；“背景保留可编辑”默认关，勾选后 bg 开头的组逐层重建，取消后合并为一张位图；“图片外链”默认关，图片嵌入 .psd 或 .ai、单文件可独立移动；勾选后文件存入 `outputs/画板名/`，图片放在其中的 `img/`，移动时需连同所在文件夹一起移动。未勾选某宿主时，其下子选项禁用。点导出 design.zip。
+2. **解压**：解压 design.zip，解压出的文件夹里自带重建脚本与 design 画板数据文件夹。
+3. **选宿主运行**：
+   - **Photoshop**：菜单 `文件 > 脚本 > 浏览` → 选 `rebuild-ps.jsx`。自动探测 `design/` 下全部画板，每块画板各自重建为 `outputs/` 下的一份 .psd，日志写 `outputs/rebuild-ps.log`。只要某一块画板用 `rebuild-ps-one.jsx`，弹窗选该板的 design.json。
+   - **Illustrator**：菜单 `文件 > 脚本 > 其他脚本…` → 选 `rebuild-ai.jsx`。一次读取 `design/` 下全部画板，默认合并为一个多画板 .ai 存到 `outputs/`，画板按网格排列（不保留画布上的原始位置）；导出时取消“多画板合并为一个文件”则每块画板各自存一份 .ai，日志写 `outputs/rebuild-ai.log`。只要某一块画板用 `rebuild-ai-one.jsx`。
 
-也可以把 `.jsx` 放进 PS 安装目录的 `Presets/Scripts`，之后从菜单直接选。脚本本地运行，不依赖 Creative Cloud 账号。
+重建产物与重建日志都保存在解压目录的 `outputs/` 文件夹；重建结束后的提示会列出每个文件的完整路径。
+
+### 图片内置与外链
+
+面板“图片外链”默认关闭：图片嵌入 .psd 或 .ai 文件，单文件可独立移动。勾选后改为外链，文件保存到 `outputs/画板名/`，图片集中在其中的 `img/`：
+
+```
+outputs/
+  画板名/
+    画板名.psd（或 .ai）
+    img/
+      图片素材.png
+      ...
+```
+
+移动时必须连同所在文件夹一起移动，单独移动 .psd 或 .ai 会断链。Illustrator 多画板合并模式下所有画板共用一个文件夹，图片文件名带 `b1_`、`b2_` 等板序号前缀以避免重名；Photoshop 逐板输出，各板图片独立存放、无此前缀。
+
+### 图层命名规则
+
+写在 MasterGo 的组或图层名上，两条链路共用：
+
+| 命名 | 行为 |
+|---|---|
+| 以 `icon-` / `icon_` 开头（不区分大小写） | 按“图标保留可编辑”开关处理（默认勾选）：勾选时逐层重建，Illustrator 保留文字层与可编辑路径，Photoshop 置入矢量智能对象；取消后合并为一张位图 |
+| 以 `bg-` / `bg_` 开头（不区分大小写） | 默认合并为一张位图；导出时勾选“背景保留可编辑”后逐层重建。用 bg 命名但实际是矢量的组适用此开关，照片类背景仍按图片置入 |
+| 其他组名 | 默认逐层重建；后代不含文字和实心形状的纯矢量容器，会自动合并成一张位图 |
+
+### 多画板合并的使用边界（仅 Illustrator）
+
+多画板合并仅 Illustrator 支持：勾选后画板按网格排列（列数取画板数的平方根上取整，每格为最大画板尺寸 + 40px，不保留画布上的原始位置），总画布受软件限制。建议单次不超过 30 个画板、单板不超过 10000×10000 px、合并后总画布不超过 16000×16000 px、zip 不超过 100MB；超出请关闭合并改为逐板重建。版本门槛：Illustrator 2020（24.0）及以上（仅上述实测版本验证过，低版本未验证）。旧版 Illustrator 打开大尺寸画布会缩小 10 倍，故采用归一化紧密排布规避大画布。Photoshop 始终每块画板各自输出 .psd，不做合并。
+
+也可以把 `.jsx` 放进对应软件的安装脚本目录（Photoshop：`Presets/Scripts`），之后从菜单直接选。脚本本地运行，不依赖 Creative Cloud 账号。
 
 ### 环境要求
 
-- Photoshop：实测环境 **macOS + PS 27.8**；脚本大量规避了该版本的 API 兼容性问题（见 docs/PS2026-PITFALLS.md），其他版本未验证
-- 字体：本机需安装设计稿所用字体，缺字时重建会写 `<画板名>-fonts.txt` 清单标注风险
+- Photoshop：实测环境 **macOS + PS 27.8**；脚本大量规避了该版本的 API 兼容性问题（见 docs/PS2026-PITFALLS.md），其他版本未验证。每块画板各自输出 .psd
+- Illustrator：实测环境 **macOS + AI 2026（30.8.2）**；单位 pt、Y 轴翻转等落点见 docs/AI-PITFALLS.md，其他版本未验证。多画板合并模式要求 2020（24.0）及以上
+- 字体：本机需安装设计稿所用字体；Photoshop 缺字时会写出 `<画板名>-fonts.txt` 清单，Illustrator 缺字会记入重建日志
 - MasterGo 插件安装：插件社区页 <https://mastergo.com/community/plugin/211840961422950>，客户端内一键安装
 
 ## 可编辑范围
 
-重建出的 PSD 里可以直接改：文案内容、文字与图形颜色、纯色形状位置尺寸、图片移动/缩放/隐藏。
+Photoshop 重建出的 .psd 里可以直接改：文案内容、文字与图形颜色、纯色形状位置尺寸、图片移动/缩放/隐藏。
 
-不可改：字号、字体、行距——这三项属于重新排版，请在 MasterGo 里改完重新导出。
+Illustrator 重建出的 .ai 里可以直接改：文案内容、颜色、纯色/渐变形状的填充与位置尺寸、图标矢量路径的节点与颜色、图片移动/缩放（形状为真矢量路径，可无限缩放）。图标与布尔运算图形以矢量路径重建（含渐变与 evenodd 镂空复合路径），解析失败自动回退快照；投影在主体为形状、文字或矢量图标的节点上以 Illustrator 原生投影效果添加，可在外观面板继续改参数，无法套用的节点回退快照；描边内外对齐以快照置入，只能整体移动/缩放。
+
+两条链路都不可改：字号、字体、行距——这三项属于重新排版，请在 MasterGo 里改完重新导出。
 
 ## 目录说明
 
 | 路径 | 用途 |
 |---|---|
 | `plugin/` | MasterGo 插件源码（导出 JSON + 逐层 PNG + pad 剪贴数据包，ZIP 打包） |
-| `photoshop/` | `rebuild.jsx`（批量重建）、`rebuild-one.jsx`（单板重建）、`verify-doc.jsx`（校验快照） |
-| `tools/` | `pad_layers.js`（pad 合成，node 版——插件已内置同逻辑，此为兜底）、`simulate_rebuild.py`（本地模拟验证）、`gen_blend_test.py` / `gen_shadow_test.py`（合成回归板生成器） |
+| `photoshop/` | `rebuild-ps.jsx`（批量重建）、`rebuild-ps-one.jsx`（单板重建）、`verify-doc.jsx`（校验快照） |
+| `illustrator/` | `rebuild-ai.jsx`（批量重建，支持逐板或多板合一）、`rebuild-ai-one.jsx`（单板重建）、`design/`（测试数据）、`outputs/`（成品） |
+| `tools/` | `pad_layers.js`（pad 合成，node 版——插件已内置同逻辑，此为兜底）、`simulate_rebuild.py`（本地模拟验证）、`gen_blend_test.py` / `gen_shadow_test.py`（合成回归板生成器）、`embed_scripts.js`（脚本内嵌同步） |
 | `samples/` | 最小模型示例数据 |
-| `docs/` | `PS2026-PITFALLS.md`（实测踩坑记录，换环境先查）、文本基线实测结论 |
+| `docs/` | `PS2026-PITFALLS.md` / `AI-PITFALLS.md`（两宿主实测踩坑，换环境先查）、`AI-SCRIPT-PLAN.md`（AI 脚本定稿）、文本基线实测结论 |
 
 ## 已还原的能力（全部像素级实测）
 
-- 图层组层级（MG parentId → PS LayerSet，z 序一致）、批量多画板导出导入
+- 图层组层级（MG parentId → PS LayerSet，z 序一致）、批量逐板导出导入
 - 文字层：段落文本 + 基线补偿 + 墨迹自校正（位置与字体度量解耦）、文字渐变
 - 纯色形状：圆角、描边（对齐用几何补偿）、投影（混合模式 + 角度）
 - 渐变：形状填充、描边、文字渐变叠加（MG stops/handles → PS 线性渐变）
 - 混合模式：图层 16 模式 + 阴影 16 模式，像素级符合 W3C 混合公式（回归板实测 21/21、68/68 PASS）
 - 容器裁剪：clipsContent 交集 + 圆角容器推断（MG 渲染真值判定）→ PS 原生剪贴蒙版
-- 蒙版语义、图标/背景合并、布尔运算快照、字体清单落盘
+- 蒙版语义、图标/背景合并、布尔运算快照、字体清单生成
+
+## Illustrator 侧能力（区别于 Photoshop）
+
+上面的详细能力表针对 Photoshop。Illustrator 链路当前覆盖：文字（含墨迹校正）、纯色与渐变形状、混合模式、图标组逐层重建（“图标保留可编辑”默认开，文字层与路径可编辑；取消后合并为位图快照）、布尔运算矢量路径重建（失败回退快照）、原生投影效果（主体可矢量重建的节点）、图片/复杂效果快照置入、多画板重建（逐板独立，或按开关合并为单个多画板文件、网格排列）；描边内外对齐、无法套用原生投影的节点走快照兜底。实测状态与未闭环项见 `docs/AI-PITFALLS.md`。
 
 ## 已知边界
 
-- 个别长文本墨迹残差 ≤4px（AA 带内）；图层样式对话框里描边位置显示「居中」（几何补偿实际生效）；PLUS_DARKER/PLUS_LIGHTER 混合模式降级 normal（PS 无对应模式，有日志）
-- 带旋转图层与超大稿（数百节点）未在实稿大规模验证，首次使用留意快照比对
+- Photoshop：个别长文本墨迹残差 ≤4px（AA 带内）；图层样式对话框里描边位置显示“居中”（几何补偿实际生效）；PLUS_DARKER/PLUS_LIGHTER 混合模式降级 normal（Photoshop 无对应模式，有日志）
+- Illustrator：描边对齐、无法套用原生投影的投影节点为快照，不可逐元素编辑；原生投影的混合模式统一按 Normal 添加，spread 非 0 或非 DROP_SHADOW 的投影回退快照；渐变方向按 handlePositions 近似
+- 两条链路：带旋转图层与超大稿（数百节点）未在实稿大规模验证，首次使用留意快照比对
 
 详细文档与 FAQ：[dreamanual.com/works/mg2psd](https://dreamanual.com/works/mg2psd)
