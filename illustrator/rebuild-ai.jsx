@@ -5,7 +5,7 @@
 // 判定层与 photoshop/rebuild-ps.jsx 对齐：预处理（合并容器/装饰组/蒙版/布尔/隐藏）、
 // 分派、填充闸门、圆角、描边对齐几何补偿。实测依据见 docs/AI-PITFALLS.md。
 
-var PX_TO_PT = 0.75;                       // MasterGo px → AI pt（72/96）
+var PX_TO_PT = 1;                          // MasterGo px → AI pt（1:1 数值映射，按 AI 原生 72ppi 导出对等）
 var SCRIPT_DIR = File($.fileName).parent;
 var OUTPUT_DIR = new Folder(SCRIPT_DIR.fsName + '/outputs');
 var PROGRESS_PATH = OUTPUT_DIR.fsName + '/rebuild-ai.log';
@@ -94,7 +94,10 @@ function firstFillOpacity(node) {
   var fs = node.fills || [];
   for (var i = 0; i < fs.length; i++) {
     if (fs[i].visible !== false && fs[i].type === 'SOLID') {
-      return typeof fs[i].opacity === 'number' ? fs[i].opacity : 1;
+      var f = fs[i];
+      // MG 颜色透明度在 color.a，与 paint.opacity 是两层独立因子
+      return (typeof f.opacity === 'number' ? f.opacity : 1) *
+        (f.color && typeof f.color.a === 'number' ? f.color.a : 1);
     }
   }
   return 1;

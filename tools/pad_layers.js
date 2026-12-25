@@ -194,7 +194,8 @@ function processRoot(ROOT) {
     const vis = (n.fills || []).filter(f => f.visible !== false && f.type === 'SOLID');
     if (!vis.length || !b || b.width <= 0 || b.height <= 0) return null;
     const f = vis[0];
-    const o = typeof f.opacity === 'number' ? f.opacity : 1;
+    const o = (typeof f.opacity === 'number' ? f.opacity : 1) *
+      (f.color && typeof f.color.a === 'number' ? f.color.a : 1);
     const fr = [f.color.r * 255, f.color.g * 255, f.color.b * 255];
     // 背景色估计：bbox 外扩 6px 的环形区域基准图均值
     const gx0 = Math.max(0, Math.round(b.x - 6)), gy0 = Math.max(0, Math.round(b.y - 6));

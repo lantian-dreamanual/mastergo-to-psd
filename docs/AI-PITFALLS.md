@@ -2,6 +2,8 @@
 
 > 全部条目来自 M1 落点实测探针（`illustrator/probe-m1.jsx` v1–v4，2026-12-16，macOS + AI 30.8.2）。
 > 写重建脚本前先查这里。与 `PS2026-PITFALLS.md` 对齐。
+>
+> **单位口径（2026-12-25 定案）**：`PX_TO_PT = 1`，MasterGo px 数值与 AI 内部 pt 数值 1:1 对应，画板、坐标、字号、描边、圆角、阴影、网格全部不再乘 0.75。AI 中 1px = 1pt（1/72 英寸，72ppi 硬连线），按 AI 原生 72ppi 导出 PNG 与 MasterGo 像素对等；按 96ppi 导出会放大 1.333 倍。下文 2026-12-16 各条实测记录中的 `×0.75` 均为改口径前的留档数据，不再作为现行判据。
 
 ## 环境
 
@@ -14,7 +16,7 @@
 
 - `app.documents.add()` 无参数建 Letter 文档，尺寸 612×792，单位 **pt**。带数字参数（`add(480,240)`）报「Illegal argument - Enumerated value expected」，建指定尺寸须 `add(DocumentColorSpace.RGB)` 后改画板 rect。
 - `doc.documentColorSpace` 用 `DocumentColorSpace.RGB` / `CMYK` 建文档。**渐变/颜色探针必须在 RGB 文档下做**：CMYK 文档里 RGBColor 读回的 `red/green/blue` 全是 undefined（v3 踩过），RGB 文档下正常读回。
-- **坐标单位 pt**：`pathItems.rectangle(100,100,40,40)` → `geometricBounds=[100,100,140,60]`，width/height=40。MasterGo 的 px 值须乘 **0.75**（72/96）转 pt。
+- **坐标单位 pt**：`pathItems.rectangle(100,100,40,40)` → `geometricBounds=[100,100,140,60]`，width/height=40。**现行口径 1:1**：MasterGo px 数值直接写入 AI pt，不做 0.75 换算（见文首单位口径）。
 - **Y 轴原点左下、向上为正**：`artboardRect[0]=[0,792,612,0]`（top=792 > bottom=0）。MasterGo 原点左上、向下为正。换算：`aiTop = pageH_pt − mgY_pt`，`aiBottom = aiTop − mgH_pt`。
 - `artboardRect` 格式 `[left, top, right, bottom]`，**必须 top > bottom**，写反（如 `[0,0,240,120]`）报 `MRAP` 错误（v2 踩过）。
 
@@ -30,7 +32,7 @@
 ## 文字
 
 - `textFrames.add()` + `tf.contents` + `tf.textRange.characterAttributes.size`。`tf.position=[x,y]` 与 `geometricBounds` 联动。
-- **字号单位 pt 且线性**：14pt→28pt，文字框宽 43.79→87.58、高 15.88→31.75，正好翻倍。MasterGo `fontSize`(px) × 0.75。
+- **字号单位 pt 且线性**：14pt→28pt，文字框宽 43.79→87.58、高 15.88→31.75，正好翻倍。MasterGo `fontSize`(px) 1:1 写入（现行口径，见文首单位口径）。
 - `tf.textRange.baseline` 不存在（undefined）。AI 没有直接 baseline 属性，行距走 `characterAttributes.leading`。
 - `characterAttributes` 实测可用键：`size`、`tracking`、`horizontalScale`、`verticalScale`、`baselineShift`、`capitalization`（枚举 `FontCapsOption.NORMALCAPS`）。`kerning`、`ligatures`、`verticalAlignment` 读回 undefined。
 - `paragraphAttributes`：`justification`（枚举 `Justification.LEFT`）、`spaceBefore`、`spaceAfter`、`firstLineIndent` 可用；**`leading` 不在 paragraphAttributes**（undefined）。
@@ -115,7 +117,7 @@
 
 ## 投影 LiveEffect 验收（2026-12-16，probe-shadow / tests/03）
 
-- **可用写法**：`item.applyEffect('<LiveEffect name="Adobe Drop Shadow"><Dict data="I blnd 0 R opac 0.25 R horz 0 R vert 3 R blur 7.5 B usePSLBlur 1 I csrc 0 R dark 100 B pair 1 "><Entry name="sclr" valueType="F"><Fill color="5 0.298 0.51 0.992"/></Entry></Dict></LiveEffect>')`。AI 30.8.2 实机生效：`horz`/`vert`/`blur` 单位 pt（= px×0.75），`opac` = MG 投影色 `color.a`，`csrc 0` 表示用 `sclr` 颜色，`sclr` 的 color 串为 `5 r g b`（归一化 RGB）；`blnd` 枚举值未探测，当前一律写 0（Normal）。group、path、text 均可应用；参数无法读回，`doc` 序列化只在 PDF 兼容层看到渲染结果（软蒙版图像），AI 原生文件里保存为活效果。
+- **可用写法**：`item.applyEffect('<LiveEffect name="Adobe Drop Shadow"><Dict data="I blnd 0 R opac 0.25 R horz 0 R vert 3 R blur 7.5 B usePSLBlur 1 I csrc 0 R dark 100 B pair 1 "><Entry name="sclr" valueType="F"><Fill color="5 0.298 0.51 0.992"/></Entry></Dict></LiveEffect>')`。AI 30.8.2 实机生效：`horz`/`vert`/`blur` 单位 pt（现行口径与 px 1:1），`opac` = MG 投影色 `color.a`，`csrc 0` 表示用 `sclr` 颜色，`sclr` 的 color 串为 `5 r g b`（归一化 RGB）；`blnd` 枚举值未探测，当前一律写 0（Normal）。group、path、text 均可应用；参数无法读回，`doc` 序列化只在 PDF 兼容层看到渲染结果（软蒙版图像），AI 原生文件里保存为活效果。
 - 探针 4 用例（`illustrator/probe-shadow.jsx` → `outputs/probe-shadow.ai/.png`）确认：偏移/模糊/颜色/透明度与组上应用均生效。
 - **脚本接入**（`rebuild-ai.jsx`）：`dropShadowXmls()` 只接受 `DROP_SHADOW` 且 `spread` 为 0；`shadowBaseIsVector()` 限定主体为纯色填充、无旋转、无裁剪的 RECTANGLE/ELLIPSE/FRAME/GROUP/INSTANCE；`applyDropShadow()` 失败记 `SHADOW-ERR`。主体不可矢量或无法加效果时整节点回退快照并记 `SHADOW-FALLBACK`，适用时记 `SHADOW-OK`。投影节点子级照常重建，不再整幅快照。
 - **真实稿验收**（`illustrator/tests/03-矢量图标/design.json` 单板入口）：`SHADOW-OK 容器 84`（FRAME 88×88，radius 10px、offset(0,4)px、#4C82FD @25%）、`SVG-OK icon-返回 shapes=2 bytes=3707`、`TEXT-INK 返回 d=0.8,-1.5`，`BOARD 矢量图标测试 nodes=186 made=45 fail=0 ms=249`，`TIME total=517ms boards=1`，输出 `outputs/矢量图标测试.ai`（570KB）。

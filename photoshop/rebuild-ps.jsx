@@ -1007,8 +1007,11 @@ function buildNode(doc, node, idx, skipBool, skipDecor, decorRoot, skipHidden, s
 function firstFillOpacity(node) {
   var fills = node.fills || [];
   for (var i = 0; i < fills.length; i++) {
-    if (fills[i].visible !== false && fills[i].type === 'SOLID') {
-      return typeof fills[i].opacity === 'number' ? fills[i].opacity : 1;
+    var f = fills[i];
+    if (f.visible !== false && f.type === 'SOLID') {
+      // MG 颜色透明度在 color.a，与 paint.opacity 是两层独立因子
+      return (typeof f.opacity === 'number' ? f.opacity : 1) *
+        (f.color && typeof f.color.a === 'number' ? f.color.a : 1);
     }
   }
   return 1;

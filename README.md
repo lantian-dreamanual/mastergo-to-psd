@@ -48,7 +48,7 @@ outputs/
 ### 环境要求
 
 - Photoshop：实测环境 **macOS + PS 27.8**；脚本大量规避了该版本的 API 兼容性问题（见 docs/PS2026-PITFALLS.md），其他版本未验证。每块画板各自输出 .psd
-- Illustrator：实测环境 **macOS + AI 2026（30.8.2）**；单位 pt、Y 轴翻转等落点见 docs/AI-PITFALLS.md，其他版本未验证。多画板合并模式要求 2020（24.0）及以上
+- Illustrator：实测环境 **macOS + AI 2026（30.8.2）**；px 与 pt 数值 1:1 映射，按 72ppi 导出 PNG 与 MasterGo 像素对等，Y 轴翻转等落点见 docs/AI-PITFALLS.md，其他版本未验证。多画板合并模式要求 2020（24.0）及以上
 - 字体：本机需安装设计稿所用字体；Photoshop 缺字时会写出 `<画板名>-fonts.txt` 清单，Illustrator 缺字会记入重建日志
 - MasterGo 插件安装：插件社区页 <https://mastergo.com/community/plugin/211840961422950>，客户端内一键安装
 
@@ -89,6 +89,6 @@ Illustrator 重建出的 .ai 里可以直接改：文案内容、颜色、纯色
 
 - Photoshop：个别长文本墨迹残差 ≤4px（AA 带内）；图层样式对话框里描边位置显示“居中”（几何补偿实际生效）；PLUS_DARKER/PLUS_LIGHTER 混合模式降级 normal（Photoshop 无对应模式，有日志）
 - Illustrator：描边对齐、无法套用原生投影的投影节点为快照，不可逐元素编辑；原生投影的混合模式统一按 Normal 添加，spread 非 0 或非 DROP_SHADOW 的投影回退快照；渐变方向按 handlePositions 近似
-- 两条链路：带旋转图层与超大稿（数百节点）未在实稿大规模验证，首次使用留意快照比对
+- 两条链路：填充颜色自带透明度按图层不透明度还原，描边颜色透明度不保留；Illustrator 按 96ppi 导出会放大 1.333 倍；带旋转图层与超大稿（数百节点）未在实稿大规模验证，首次使用留意快照比对
 
 详细文档与 FAQ：[dreamanual.com/works/mg2psd](https://dreamanual.com/works/mg2psd)
